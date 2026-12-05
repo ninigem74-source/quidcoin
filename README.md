@@ -10,6 +10,6 @@ A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software,
 
 Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (build it yourself on macOS), and a short manual. Check every download against SHA256SUMS.txt.
 
-SHA256 of SHA256SUMS.txt is recorded in block N.
+SHA256 of SHA256SUMS.txt (84914f62b161aa8f425242ebe2fc9bbd9297a15967efbd1f3722f5715225a801) is recorded in the coinbase of block 75 (b5ec1c95c0d5fc44d614884439a86a87eeb8c648581b6bada653435da41442e4).
 
 License: MIT.
