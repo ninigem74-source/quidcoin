@@ -25,4 +25,8 @@ C:\Quidcoin\quidcoind.exe -proxy=127.0.0.1:9050 -addnode=vddqmnh7frpxz54mscd5bot
 
 Linux: `./bin/quidcoind -proxy=127.0.0.1:9050 -addnode=vddqmnh7frpxz54mscd5botbrqnuwhmz7ftjnwlw3hnxflfsuo2xfoad.onion:27333`
 
+## Windows wallet
+
+Under development. Built with AI assistance. Download `release-files/Quidcoin-Wallet-windows.zip` (check it against `release-files/Quidcoin-Wallet-SHA256.txt`), unzip, and double-click `Quidcoin Wallet`. It runs its own node over Tor (Tor is downloaded from torproject.org on first start and checked), keeps your keys only on your PC, and has Send, Receive, New address, Import key file and Back up key. Source of the wallet: `wallet/`.
+
 License: MIT.
