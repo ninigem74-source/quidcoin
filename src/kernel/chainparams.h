@@ -158,6 +158,7 @@ public:
         bool fastprune{false};
         bool enforce_bip94{false};
         bool lwma{false}; //!< Quidcoin test option: use main-style LWMA difficulty on regtest
+        bool emergency{false}; //!< Quidcoin test option: emergency difficulty rule from height 150 on regtest
         bool slowstart{false}; //!< Quidcoin test option: slow-start reward over 100 blocks on regtest
     };
 

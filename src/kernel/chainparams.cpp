@@ -126,6 +126,7 @@ public:
         consensus.signet_challenge.clear();
         consensus.nSubsidyHalvingInterval = 1'750'000; // reward x2/3 every 1,750,000 blocks (~16.6 years)
         consensus.nSlowStartBlocks = 1'000;            // reward ramps up from 0 over the first 1,000 blocks (~3.5 days)
+        consensus.nEmergencyDiffHeight = 1'400;        // emergency difficulty rule (hard fork) starts at block 1,400
         consensus.BIP34Height = 1;
         consensus.BIP34Hash = uint256();
         consensus.BIP65Height = 1;
@@ -579,6 +580,7 @@ public:
             consensus.fPowNoRetargeting = false;
         }
         if (opts.slowstart) consensus.nSlowStartBlocks = 100; // test option -test=slowstart
+        if (opts.emergency) consensus.nEmergencyDiffHeight = 150; // test option -test=emergency
 
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = 0;

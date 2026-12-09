@@ -121,6 +121,7 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
     if (HasTestOption(args, "bip94")) options.enforce_bip94 = true;
     if (HasTestOption(args, "lwma")) options.lwma = true;
     if (HasTestOption(args, "slowstart")) options.slowstart = true;
+    if (HasTestOption(args, "emergency")) options.emergency = true;
 
     HandleDeploymentArgs(args, options.dep_opts);
 }

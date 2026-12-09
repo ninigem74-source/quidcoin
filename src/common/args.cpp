@@ -848,6 +848,7 @@ const std::vector<std::string> TEST_OPTIONS_DOC{
     "bip94 (enforce BIP94 consensus rules)",
     "lwma (regtest only: per-block LWMA difficulty like main, for time-warp tests)",
     "slowstart (regtest only: reward ramps up over the first 100 blocks, like main's 1,000)",
+    "emergency (regtest only: emergency difficulty rule from height 150; use with lwma)",
 };
 
 bool HasTestOption(const ArgsManager& args, const std::string& test_option)

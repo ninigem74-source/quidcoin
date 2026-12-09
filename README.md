@@ -10,7 +10,13 @@ Under development. A peer-to-peer proof-of-work coin, based on Bitcoin Core. Exp
 
 Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (build it yourself on macOS), and a short manual. Check every download against SHA256SUMS.txt.
 
-SHA256 of SHA256SUMS.txt (a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e). An earlier version's SHA256SUMS.txt was recorded in block 75.
+The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 1400 update).
+
+## Update before block 1400 (hard fork)
+
+From block 1400, a new difficulty rule applies: if a block comes 2 hours or more after the previous block, it needs half the difficulty, a quarter after 4 hours, and so on (never below the minimum). This keeps the chain moving if a big miner leaves. In the difficulty average such a block counts as at most 4 times easier, so one late block does not upset the next 60. A block time may be at most 15 minutes ahead of real time, so the 2-hour gap cannot be faked.
+
+Every node must run the new version before block 1400: stop your node, replace `quidcoind` and `quidcoin-cli` with the new ones (the wallet zip is updated too), start it again. Your data and keys stay. An old node keeps working until a 2-hour gap happens; then it stops following the chain until you update it.
 
 ## Connect over Tor
 

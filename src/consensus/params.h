@@ -92,6 +92,12 @@ struct Params {
      *  the first nSlowStartBlocks blocks; the 2/3 era steps are shifted by half of that so
      *  (almost) no coins are lost from the total. 0 = no slow start. */
     int nSlowStartBlocks{0};
+    /** Quidcoin emergency difficulty (hard fork, from this height on): if a block's time is
+     *  nEmergencyDiffGap seconds or more after the previous block's time, its required
+     *  difficulty is halved, and halved again for each further nEmergencyDiffGap seconds
+     *  (never easier than powLimit). INT_MAX = never. */
+    int nEmergencyDiffHeight{std::numeric_limits<int>::max()};
+    int64_t nEmergencyDiffGap{2 * 60 * 60};
     /**
      * Hashes of blocks that
      * - are known to be consensus valid, and

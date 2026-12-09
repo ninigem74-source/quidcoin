@@ -28,6 +28,21 @@
  * Time-warp guards: timestamps are made strictly increasing for the maths, and a
  * single solve time counts as at most 6 target spacings.
  */
+/**
+ * Quidcoin emergency difficulty (hard fork from nEmergencyDiffHeight): number of halvings for a
+ * block at height pindexPrev->nHeight + 1 with time block_time. 0 = normal block. One halving per
+ * full nEmergencyDiffGap (2 hours) since the previous block's time. Faking a gap is limited: a
+ * block's time must be after the previous block's and at most 15 minutes ahead of real time.
+ */
+static int EmergencySteps(const CBlockIndex* block_or_prev, int64_t block_time, const Consensus::Params& params, bool is_prev = false)
+{
+    const CBlockIndex* prev{is_prev ? block_or_prev : block_or_prev->pprev};
+    if (!prev || prev->nHeight + 1 < params.nEmergencyDiffHeight) return 0;
+    const int64_t gap{block_time - prev->GetBlockTime()};
+    if (gap < params.nEmergencyDiffGap) return 0;
+    return int(std::min<int64_t>(gap / params.nEmergencyDiffGap, 256));
+}
+
 static unsigned int LwmaNextWorkRequired(const CBlockIndex* pindexLast, const Consensus::Params& params)
 {
     const int64_t T = params.nPowTargetSpacing;
@@ -53,6 +68,10 @@ static unsigned int LwmaNextWorkRequired(const CBlockIndex* pindexLast, const Co
         sum_weighted_solvetimes += solvetime * j;
         arith_uint256 target;
         target.SetCompact(block->nBits);
+        // Emergency blocks (see EmergencySteps) count as at most 4 times easier than normal in the
+        // average, so one very late block cannot crash the difficulty for the next 60 blocks.
+        const int steps{EmergencySteps(block, block->GetBlockTime(), params)};
+        if (steps > 2) target >>= (steps - 2);
         sum_target += target / (k * N);
     }
     arith_uint256 next_target = sum_target * sum_weighted_solvetimes;
@@ -67,7 +86,17 @@ unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHead
 
     // Quidcoin: adjust every block with LWMA (regtest keeps a fixed difficulty).
     if (params.fPowNoRetargeting) return pindexLast->nBits;
-    return LwmaNextWorkRequired(pindexLast, params);
+    const unsigned int normal{LwmaNextWorkRequired(pindexLast, params)};
+    // Emergency difficulty: a block 2+ hours after the previous one needs half the work,
+    // a quarter after 4+ hours, and so on (never easier than powLimit).
+    const int steps{pblock ? EmergencySteps(pindexLast, pblock->GetBlockTime(), params, /*is_prev=*/true) : 0};
+    if (steps == 0) return normal;
+    const arith_uint256 pow_limit{UintToArith256(params.powLimit)};
+    arith_uint256 target;
+    target.SetCompact(normal);
+    if (steps >= 256 || target > (pow_limit >> steps)) return pow_limit.GetCompact();
+    target <<= steps;
+    return target.GetCompact();
 
     // Only change once per difficulty adjustment interval
     if ((pindexLast->nHeight+1) % params.DifficultyAdjustmentInterval() != 0)

@@ -86,8 +86,8 @@ int64_t UpdateTime(CBlockHeader* pblock, const Consensus::Params& consensusParam
         pblock->nTime = nNewTime;
     }
 
-    // Updating time can change work required on testnet:
-    if (consensusParams.fPowAllowMinDifficultyBlocks) {
+    // Updating time can change work required on testnet, and (Quidcoin) the emergency difficulty:
+    if (consensusParams.fPowAllowMinDifficultyBlocks || !consensusParams.fPowNoRetargeting) {
         pblock->nBits = GetNextWorkRequired(pindexPrev, pblock, consensusParams);
     }
 
