@@ -69,7 +69,7 @@ To stop mining, delete those two lines from `quidcoin.conf` (Notepad) and restar
 
 Without the wallet window: `quidcoind -mine=qd1zYOURADDRESS -minethreads=2` (plus the Tor options above).
 
-**Bitaxe / SHA-256 miners (from block 3000):** add `stratum=3333` to `quidcoin.conf` and restart. In the Bitaxe settings use your PC's local IP, port 3333, user = your qd1z or qd1r address, password `x`. Allow port 3333 only on your home network; do not open it to the internet.
+**Bitaxe / SHA-256 miners (from block 3000):** add `stratum=3333` to `quidcoin.conf` and restart. In the Bitaxe settings use your PC's local IP, port 3333, user = your qd1z or qd1r address, password `x`. Allow port 3333 only on your home network; do not open it to the internet. Full guide (Bitaxe, other ASICs, firewall, how to check): `release-files/Quidcoin-SHA256-Mining-Guide.txt`.
 
 ## Windows wallet (older PowerShell version)
 

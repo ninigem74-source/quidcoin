@@ -1,0 +1,89 @@
+QUIDCOIN SHA-256 MINING GUIDE (Bitaxe and other SHA-256 miners)
+================================================================
+Under development. Built with AI assistance. Experimental. No guarantees.
+
+WHEN: SHA-256 blocks start at block 3000 (the 0.3 update). Before block
+3000 your node gives the miner no work. The node log says:
+  "Stratum: SHA-256d mining starts at block 3000; waiting"
+Point your miner here only when the chain is near block 3000.
+
+HOW IT WORKS
+- Solo mining only. No pool. Your own node gives work to your miner.
+- RandomX blocks (CPU) and SHA-256 blocks each aim for one block per
+  10 minutes, each with its own difficulty. Same reward for both.
+- The first SHA-256 difficulty is about what 1 TH/s finds in 10 minutes.
+  It then adjusts every SHA-256 block to the total SHA-256 power.
+- Each block you find pays the address you type as the miner's user name.
+  New coins can be spent after 500 blocks (about 42 hours).
+- Honest limit: anyone with SHA-256 machines can mine, including big
+  Bitcoin farms. If they join, a small miner finds fewer blocks.
+
+YOU NEED
+- Quidcoin 0.3 (node or Windows wallet), fully synced.
+- A Quidcoin address (qd1z..., or qd1r... from block 3000).
+- The miner and the PC on the same home network.
+
+1. TURN ON THE MINING SERVER IN YOUR NODE
+-----------------------------------------
+Windows wallet app: close the wallet, then in PowerShell:
+  Add-Content "$env:APPDATA\Quidcoin-Wallet\quidcoin.conf" "stratum=3333"
+  Start the wallet again.
+
+Windows node (quidcoind.exe): add  -stratum=3333  to your start command,
+  or add the line  stratum=3333  to quidcoin.conf in your data folder.
+
+Linux:  ./quidcoind -stratum=3333   (plus your usual options)
+
+The node log (debug.log) then shows:
+  "Stratum: listening on 0.0.0.0:3333 for SHA-256d miners"
+
+2. LET THE MINER REACH YOUR PC (home network only)
+--------------------------------------------------
+Windows, PowerShell as Administrator:
+  New-NetFirewallRule -DisplayName "Quidcoin SHA mining" -Direction Inbound -Protocol TCP -LocalPort 3333 -Profile Private -Action Allow
+Linux with ufw:
+  sudo ufw allow from 192.168.0.0/16 to any port 3333 proto tcp
+Do NOT open port 3333 on your router. Anyone who reaches it can use your
+node's mining server.
+
+Find your PC's local IP: Windows  ipconfig  (IPv4 Address), Linux  ip a
+Example below: 192.168.1.20
+
+3. SET UP THE MINER
+-------------------
+Bitaxe (AxeOS web page > Settings):
+  Stratum URL:  192.168.1.20        (your PC's IP, no "stratum+tcp://")
+  Port:         3333
+  User:         your qd1z... address
+  Password:     x
+  Save, then restart the Bitaxe.
+If the User field is too short for the address, type any short name
+(e.g. bitaxe). Blocks then pay the address(es) your node already mines to
+with -mine= or -mineaddressfile= (CPU mining settings).
+
+Other SHA-256 ASICs (Antminer etc.), pool settings:
+  URL:  stratum+tcp://192.168.1.20:3333
+  User: your qd1z... address     Password: x
+
+Test with a CPU (very slow, only to check the setup), cpuminer:
+  cpuminer -a sha256d -o stratum+tcp://127.0.0.1:3333 -u <address> -p x
+
+4. CHECK IT WORKS
+-----------------
+- The node log shows "Stratum: miner connected".
+- The miner shows accepted shares. (Shares only show it is working.
+  Only a full block pays.)
+- When a block is found the log shows:
+  "Stratum: SHA-256d miner FOUND BLOCK ... at height ..."
+  The wallet shows it under Immature.
+- When the miner disconnects the log shows how many shares and blocks
+  it sent.
+
+STOP: put your old pool settings back in the miner. Remove stratum=3333
+from quidcoin.conf (or the -stratum option) and restart the node.
+
+TIPS
+- Keep the node running and synced. A miner on an old or stuck node
+  wastes its work.
+- Tax and legal rules for mining depend on your country. Check them
+  yourself.
