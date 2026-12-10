@@ -12,6 +12,22 @@ Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (
 
 The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 3000 update).
 
+## Wallet tools (real-life uses)
+
+In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for all of them: `release-files/Quidcoin-Update-3000-Manual.txt`.
+
+| Tool | Use it for | How |
+|---|---|---|
+| **Fast or Vault address** | Fast (qd1r) for daily payments, about 6x smaller; Vault (qd1z) for savings, strongest quantum safety | Receive tab > choose Fast or Vault > Create new receiving address (Fast works from block 3000) |
+| **Time-locked payment** | Savings you can't touch early, inheritance, a payment that only works after a date | Enter address, amount, "Not before" date > Make and save the payment. After the date, anyone with the file presses "Send a saved payment now" |
+| **Timestamp a file** | Proof that a document, photo or contract existed on a date, without publishing it | Choose the file > Write its fingerprint into the chain. Later: same file + transaction id > Check, shows MATCH and the date |
+| **Shared vault (2 of 3)** | Family or shop money that needs 2 of 3 people to spend | Each person makes a vault key; paste the 3 public keys > vault address. To spend: person 1 signs, person 2 adds a signature and sends |
+| **Text** | A public message or record kept in the chain forever, exactly as written | Write the text > Save this text in the chain. Read: paste a transaction id > Read |
+| **Import key file** | Move coins from old key CSV files (pqgetnewkey, PowerShell wallet) into this wallet | Choose the CSV > Find coins > Move them into this wallet |
+| **Mining addresses** | Mine each block to a new address of this wallet | Choose how many > Make and save the list > start the node with `-mineaddressfile=<list>` |
+
+Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (about 7 QDC today) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
+
 ## Update before block 3000 (hard fork)
 
 Every node and wallet must run the new version (0.3) before block 3000. An old node stops following the chain at block 3000. Supply, reward schedule, existing coins and addresses do not change. Step-by-step guide for every new feature: `release-files/Quidcoin-Update-3000-Manual.txt`.
