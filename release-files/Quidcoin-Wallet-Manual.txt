@@ -6,11 +6,12 @@ It starts its own Tor, then the wallet window. The first start downloads the
 whole chain over Tor, which can take a while.
 
 First time: click "Create a new wallet". Tick "Encrypt Wallet" and choose a
-passphrase you will not forget. Then File > Backup Wallet... and keep the
+passphrase you will not forget. Then Settings > Backup Wallet... and keep the
 backup file somewhere safe (USB stick). Nobody can recover lost keys.
 
-Receive: Receive tab > "Create new receiving address". Addresses start with qd1z.
-Send: Send tab. Only qd1z addresses work. Each coin you spend adds a ~30 KB
+Receive: Receive tab > choose Vault (qd1z, savings) or Fast (qd1r, daily use,
+from block 3000) > "Create new receiving address".
+Send: Send tab. qd1z addresses, and qd1r addresses from block 3000. Each coin you spend adds a ~30 KB
 quantum-safe signature, so the fee is about 0.00015 QDC per coin spent.
 New coins you mine can only be spent after 500 blocks (about 42 hours).
 
@@ -26,3 +27,9 @@ from the official Quidcoin GitHub page and its SHA256 matches.
 Network: Tor only (port 9360 on this computer). It starts from two known
 onion nodes and learns every other Quidcoin node from them.
 Licences: see the licences folder. Tor is from torproject.org (version 16.0.4 bundle).
+
+New in 0.3 (block 3000 update): File > "Quidcoin tools..." has Import key
+file, Mining addresses, Time-locked payment, Timestamp a file, Shared vault
+(2 of 3) and Text. Bitaxe mining: add  stratum=3333  to quidcoin.conf.
+Step by step: How-to-use-new-features.txt in this folder.
+Update before block 3000, or the wallet stops following the chain.

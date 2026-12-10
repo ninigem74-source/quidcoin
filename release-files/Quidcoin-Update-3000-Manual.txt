@@ -1,0 +1,141 @@
+QUIDCOIN BLOCK 3000 UPDATE - HOW TO USE
+=======================================
+Under development. Built with AI assistance. Experimental. No guarantees.
+
+Everyone must update BEFORE block 3000. A node that is not updated
+stops following the chain at block 3000.
+
+What stays the same: 111,000,000 coins in total, the reward schedule,
+all existing coins and addresses, Tor connections.
+
+
+1. UPDATE
+---------
+Wallet app users: install the new Quidcoin-Wallet-Setup.exe over the old one.
+Your wallet and coins stay.
+
+Node users (quidcoind.exe): stop the node, replace quidcoind.exe and
+quidcoin-cli.exe, start it again with the same command as before.
+  quidcoin-cli -datadir=C:\Quidcoin\data stop
+
+
+2. FAST AND VAULT ADDRESSES
+---------------------------
+Vault (qd1z...): the old kind. Strongest quantum safety. Payments are big
+  and a little slow. Good for savings.
+Fast (qd1r...): new from block 3000. About 6 times smaller payments.
+  Good for daily use.
+
+Make one: Receive tab -> choose "Fast" or "Vault" -> Create new receiving address.
+(Fast addresses can be made from shortly before block 3000.)
+
+Safety switch: a public test coin (canary C4) is locked with a Fast key.
+If anyone ever spends it, every node sees that Fast keys can be broken.
+From then on Fast coins can ONLY move to Vault (qd1z) addresses, and no new
+Fast addresses can receive coins. Move them to a Vault address then.
+This is an alarm and a stop, not a full rescue: keep savings in Vault.
+
+
+3. MINING: RANDOMX (PC) AND SHA-256 (BITAXE)
+--------------------------------------------
+From block 3000 there are two kinds of blocks:
+  RandomX blocks - mined by computers (CPU), like now.
+  SHA-256 blocks - mined by SHA-256 machines like a Bitaxe.
+Each kind has its own difficulty and aims for one block per 10 minutes.
+Together about one block per 5 minutes. Whoever finds a valid block first
+gets it. Same reward for both kinds.
+
+PC mining: nothing changes (-mine=... or -mineaddressfile=... -minethreads=...).
+
+Bitaxe (or any SHA-256 stratum miner):
+  a) Start your node with these extra settings:
+       -stratum=3333
+     (In the wallet app: add the line  stratum=3333  to quidcoin.conf.)
+  b) Find your PC's local IP:  ipconfig  (e.g. 192.168.31.53)
+  c) In the Bitaxe web page set:
+       Stratum URL:  192.168.31.53      Port: 3333
+       User:         your qd1z... or qd1r... address
+       Password:     x
+     Each block the Bitaxe finds pays to that User address.
+  d) Allow port 3333 in Windows Firewall for your home network only.
+     Do NOT open port 3333 on your router to the internet.
+Note: SHA-256 blocks only start at block 3000. Before that the Bitaxe gets
+no work.
+Honest limit: big Bitcoin farms can also mine SHA-256 blocks. The RandomX
+side and the 100-block reorg limit stay as protection, but they are not
+perfect.
+
+
+4. SAVE TEXT IN THE CHAIN
+-------------------------
+Wallet app: File -> Quidcoin tools... -> Text tab.
+Write the text, press "Save this text in the chain".
+Fee: 1/3 of the block reward for each 10 KB (rounded up). At today's reward
+that is about 7 QDC per 10 KB. Maximum 1 MB per payment and per block.
+The fee goes to the miner of the NEXT block.
+Read: paste the transaction id, press "Read the text of that transaction".
+Text is public and stays forever. Never save secrets or other people's
+private details.
+
+
+5. TIMESTAMP A FILE (prove a file existed on a date)
+----------------------------------------------------
+File -> Quidcoin tools... -> Timestamp a file.
+Choose the file -> "Write its fingerprint into the chain" (about 7 QDC).
+Only the fingerprint (SHA-256) goes into the chain, not the file.
+Keep the file unchanged and keep the transaction id.
+Check later: choose the file, paste the transaction id ->
+"Check the file against that transaction" -> MATCH shows the date.
+
+
+6. TIME-LOCKED PAYMENT (savings, inheritance)
+---------------------------------------------
+File -> Quidcoin tools... -> Time-locked payment.
+Enter address, amount and "Not before" date ->
+"Make and save the payment...". This saves a signed payment file. The
+coins are set aside in your wallet so you do not spend them by mistake.
+The payment cannot enter the chain before that date.
+After the date, anyone with the file can send it:
+"Send a saved payment now..." and choose the file.
+Note: until it is sent, the coins are still yours. If you spend them
+another way, the saved file stops working.
+
+
+7. SHARED VAULT 2 OF 3
+----------------------
+Three people. Any 2 together can spend. One alone cannot.
+a) Each person: Shared vault tab -> "Make my vault key and save it..."
+   Keep this file SECRET and backed up. Share only the PUBLIC key shown.
+b) Paste the 3 public keys (same order for everyone) ->
+   "Show the vault address". Send coins to that address.
+c) To spend: person 1 enters address + amount, chooses their key file,
+   "Start a payment (first signature)", and sends the text in the box to
+   person 2.
+d) Person 2 pastes it, chooses their key file -> "Add my signature and send".
+If 2 of the 3 key files are lost, the coins are lost forever.
+
+
+8. IMPORT OLD KEY FILE (e.g. my-50k-keys.csv)
+---------------------------------------------
+File -> Quidcoin tools... -> Import key file.
+Choose the CSV -> "1. Find coins" (shows how many coins) ->
+"2. Move them into this wallet". The coins are sent to new addresses of
+this wallet (a normal payment with a small fee). Coins that are not mature
+yet must wait and can be moved later by running it again.
+After moving, the old CSV is no longer needed for those coins, but keep it
+until the coins show as confirmed.
+
+
+9. MINING ADDRESS LIST (a new address for every block)
+-----------------------------------------------------
+File -> Quidcoin tools... -> Mining addresses.
+Choose Fast or Vault and how many -> "Make and save the list...".
+Start the node with  -mineaddressfile=<that file>  as before. The addresses
+belong to this wallet, so the coins show in the wallet.
+
+
+SAFETY NOTES
+------------
+- Back up your wallet (File -> Backup wallet) after making new address kinds.
+- Use your own judgement on Indian tax and legal rules for mining and coins.
+- The software is experimental and AI-assisted. Use small amounts.
