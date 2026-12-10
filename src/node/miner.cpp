@@ -5,6 +5,8 @@
 
 #include <node/miner.h>
 
+#include <consensus/powalgo.h>
+
 #include <chain.h>
 #include <chainparams.h>
 #include <common/args.h>
@@ -131,6 +133,9 @@ void BlockAssembler::resetBlock()
     nBlockTx = 0;
     nFees = 0;
     m_canary_in_block = 0;
+    m_block_bytes = 0;
+    m_text_bytes = 0;
+    m_text_fees = 0;
 }
 
 std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
@@ -157,6 +162,9 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     if (chainparams.MineBlocksOnDemand()) {
         pblock->nVersion = gArgs.GetIntArg("-blockversion", pblock->nVersion);
     }
+    // Quidcoin dual mining: the version's bit 8 says which proof of work the block uses.
+    pblock->nVersion &= ~QUID_SHA256D_VERSION_BIT;
+    if (m_options.sha256d && nHeight >= chainparams.GetConsensus().nQuidForkHeight) pblock->nVersion |= QUID_SHA256D_VERSION_BIT;
 
     pblock->nTime = TicksSinceEpoch<std::chrono::seconds>(NodeClock::now());
     m_lock_time_cutoff = pindexPrev->GetMedianTimePast();
@@ -189,7 +197,8 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     coinbaseTx.vout.resize(1);
     coinbaseTx.vout[0].scriptPubKey = m_options.coinbase_output_script;
     // Block subsidy + fees
-    const CAmount block_reward{nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus())};
+    // Quidcoin: text fees in this block go to the next block's miner; this miner gets the previous block's.
+    const CAmount block_reward{nFees - m_text_fees + m_chainstate.QuidPrevTextFees(pindexPrev) + GetBlockSubsidy(nHeight, chainparams.GetConsensus())};
     coinbaseTx.vout[0].nValue = block_reward;
     coinbase_tx.block_reward_remaining = block_reward;
 
@@ -260,6 +269,10 @@ bool BlockAssembler::TestChunkBlockLimits(int64_t chunk_weight, int64_t chunk_si
     if (nBlockWeight + chunk_weight >= m_options.block_max_weight) {
         return false;
     }
+    // Quidcoin: the old weight limit before the block-3000 update.
+    if (nHeight < chainparams.GetConsensus().nQuidForkHeight && nBlockWeight + chunk_weight >= QUID_OLD_MAX_BLOCK_WEIGHT) {
+        return false;
+    }
     if (nBlockSigOpsCost + chunk_sigops_cost >= MAX_BLOCK_SIGOPS_COST) {
         return false;
     }
@@ -271,11 +284,23 @@ bool BlockAssembler::TestChunkBlockLimits(int64_t chunk_weight, int64_t chunk_si
 bool BlockAssembler::TestChunkTransactions(const std::vector<CTxMemPoolEntryRef>& txs) const
 {
     CAmount to_canary{0};
+    int64_t bytes{0}, text{0};
+    const Consensus::Params& params{chainparams.GetConsensus()};
     for (const auto tx : txs) {
         if (!IsFinalTx(tx.get().GetTx(), nHeight, m_lock_time_cutoff)) {
             return false;
         }
         to_canary += CanaryOutputValue(tx.get().GetTx());
+        const int64_t t{QuidTextBytes(tx.get().GetTx())};
+        // Quidcoin: a text transaction must pay the text fee for this block's height.
+        if (tx.get().GetFee() < QuidTextFee(t, nHeight, params)) return false;
+        text += t;
+        bytes += tx.get().GetTx().ComputeTotalSize();
+    }
+    if (nHeight >= params.nQuidForkHeight) {
+        // 2 MB true size (keep 20,000 bytes for the header and coinbase) and 1 MB of text per block.
+        if (m_block_bytes + bytes > int64_t{QUID_MAX_BLOCK_SIZE} - 20'000) return false;
+        if (m_text_bytes + text > QUID_TEXT_MAX_BYTES) return false;
     }
     // Quidcoin: skip payments that would take the canaries above their limit in this block.
     if (to_canary > 0 && QuidcoinCanaryTotal(m_chainstate) + m_canary_in_block + to_canary > MAX_CANARY_TOTAL) return false;
@@ -292,6 +317,9 @@ void BlockAssembler::AddToBlock(const CTxMemPoolEntry& entry)
     nBlockSigOpsCost += entry.GetSigOpCost();
     nFees += entry.GetFee();
     m_canary_in_block += CanaryOutputValue(entry.GetTx());
+    m_block_bytes += entry.GetTx().ComputeTotalSize();
+    m_text_bytes += QuidTextBytes(entry.GetTx());
+    m_text_fees += QuidTextFee(QuidTextBytes(entry.GetTx()), nHeight, chainparams.GetConsensus());
 
     if (*m_options.print_modified_fee) {
         LogInfo("fee rate %s txid %s\n",

@@ -60,7 +60,8 @@ bool MutableTransactionSignatureCreator::CreatePQSig(const SigningProvider& prov
     if (!MoneyRange(amount)) return false;
     // Quidcoin PQ signatures always sign SIGHASH_ALL (no sighash byte).
     const uint256 hash = SignatureHash(scriptCode, m_txto, nIn, SIGHASH_ALL, amount, SigVersion::WITNESS_V0, m_txdata);
-    const bool ok = PQSign(seckey, hash, sig);
+    // A 32-byte secret is an ML-DSA seed (Fast), a 128-byte one an SLH-DSA key (Vault).
+    const bool ok = seckey.size() == MLDSA_SEED_SIZE ? MLDSASign(seckey, hash, sig) : PQSign(seckey, hash, sig);
     memory_cleanse(seckey.data(), seckey.size());
     return ok;
 }
@@ -760,6 +761,29 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
 {
     if (sigdata.complete) return true;
 
+    if (IsMLDSAOutputScript(fromPubKey)) {
+        // Quidcoin Fast (ML-DSA) output: witness = [sig, pubkey]; the pubkey comes from the 32-byte seed.
+        const uint256 program{std::span<const unsigned char>{fromPubKey.data() + 2, 32}};
+        std::vector<unsigned char> seed, pubkey, sig;
+        bool solved{false};
+        if (provider.GetPQSecKey(program, seed) && seed.size() == MLDSA_SEED_SIZE && MLDSAPubKeyFromSeed(seed, pubkey) && MLDSAKeyProgram(pubkey) == program) {
+            solved = creator.CreatePQSig(provider, sig, program, fromPubKey);
+        } else if (creator.IsDummy()) {
+            // Size estimate without keys.
+            pubkey.assign(MLDSA_PUBKEY_SIZE, 1);
+            solved = creator.CreatePQSig(provider, sig, program, fromPubKey);
+        }
+        memory_cleanse(seed.data(), seed.size());
+        if (solved) {
+            sigdata.scriptWitness.stack = {sig, pubkey};
+            sigdata.witness = true;
+            sigdata.scriptSig.clear();
+        }
+        // (A size estimate has no real public key to check against the program.)
+        if (solved && creator.IsDummy()) return sigdata.complete = true;
+        sigdata.complete = solved && VerifyScript(sigdata.scriptSig, fromPubKey, &sigdata.scriptWitness, STANDARD_SCRIPT_VERIFY_FLAGS, creator.Checker());
+        return sigdata.complete;
+    }
     if (IsPQOutputScript(fromPubKey)) {
         // Quidcoin post-quantum single-key output: witness = [sig, pubkey]
         const uint256 program{std::span<const unsigned char>{fromPubKey.data() + 2, 32}};
@@ -990,11 +1014,13 @@ private:
 public:
     DummySignatureCreator(char r_len, char s_len) : m_r_len(r_len), m_s_len(s_len) {}
     const BaseSignatureChecker& Checker() const override { return DUMMY_CHECKER; }
-    bool CreatePQSig(const SigningProvider&, std::vector<unsigned char>& sig, const uint256&, const CScript&) const override
+    bool CreatePQSig(const SigningProvider&, std::vector<unsigned char>& sig, const uint256&, const CScript& script) const override
     {
-        sig.assign(PQ_SIG_SIZE, 1); // same size as a real SLH-DSA-SHA2-256s signature
+        // same size as a real signature: ML-DSA-65 for Fast outputs, SLH-DSA-SHA2-256s for Vault outputs
+        sig.assign(IsMLDSAOutputScript(script) ? MLDSA_SIG_SIZE : PQ_SIG_SIZE, 1);
         return true;
     }
+    bool IsDummy() const override { return true; }
     bool CreateSig(const SigningProvider& provider, std::vector<unsigned char>& vchSig, const CKeyID& keyid, const CScript& scriptCode, SigVersion sigversion) const override
     {
         // Create a dummy signature that is a valid DER-encoding

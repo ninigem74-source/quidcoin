@@ -26,6 +26,7 @@
 #include <qt/walletframe.h>
 #include <qt/walletmodel.h>
 #include <qt/walletview.h>
+#include <qt/quidtools.h>
 #endif // ENABLE_WALLET
 
 #ifdef Q_OS_MACOS
@@ -328,6 +329,8 @@ void BitcoinGUI::createActions()
     m_load_psbt_clipboard_action = new QAction(tr("Load PSBT from &clipboard…"), this);
     m_load_psbt_clipboard_action->setStatusTip(tr("Load Partially Signed Quidcoin Transaction from clipboard"));
 
+    m_quid_tools_action = new QAction(tr("Quidcoin &tools…"), this);
+    m_quid_tools_action->setStatusTip(tr("Import key file, mining addresses, time-lock, timestamp, 2-of-3 vault, text"));
     openRPCConsoleAction = new QAction(tr("Node window"), this);
     openRPCConsoleAction->setStatusTip(tr("Open node debugging and diagnostic console"));
     // initially disable the debug window menu item
@@ -398,6 +401,13 @@ void BitcoinGUI::createActions()
         connect(changePassphraseAction, &QAction::triggered, walletFrame, &WalletFrame::changePassphrase);
         connect(signMessageAction, &QAction::triggered, [this]{ showNormalIfMinimized(); });
         connect(signMessageAction, &QAction::triggered, [this]{ gotoSignMessageTab(); });
+        connect(m_quid_tools_action, &QAction::triggered, [this]{
+            WalletModel* model = walletFrame->currentWalletModel();
+            if (!model) return;
+            auto* dlg = new QuidToolsDialog(model, this);
+            dlg->setAttribute(Qt::WA_DeleteOnClose);
+            dlg->show();
+        });
         connect(m_load_psbt_action, &QAction::triggered, [this]{ gotoLoadPSBT(); });
         connect(m_load_psbt_clipboard_action, &QAction::triggered, [this]{ gotoLoadPSBT(true); });
         connect(verifyMessageAction, &QAction::triggered, [this]{ showNormalIfMinimized(); });
@@ -570,6 +580,7 @@ void BitcoinGUI::createMenuBar()
         file->addAction(m_export_watchonly_action);
         file->addSeparator();
         file->addAction(openAction);
+        file->addAction(m_quid_tools_action);
         file->addAction(signMessageAction);
         file->addAction(verifyMessageAction);
         file->addAction(m_load_psbt_action);
@@ -882,6 +893,7 @@ void BitcoinGUI::setWalletActionsEnabled(bool enabled)
     backupWalletAction->setEnabled(enabled);
     changePassphraseAction->setEnabled(enabled);
     signMessageAction->setEnabled(enabled);
+    m_quid_tools_action->setEnabled(enabled);
     verifyMessageAction->setEnabled(enabled);
     usedSendingAddressesAction->setEnabled(enabled);
     usedReceivingAddressesAction->setEnabled(enabled);

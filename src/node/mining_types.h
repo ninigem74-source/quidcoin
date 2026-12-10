@@ -35,6 +35,8 @@ struct BlockCreateOptions {
      * Set false to omit mempool transactions
      */
     bool use_mempool{true};
+    /** Quidcoin dual mining: make a SHA-256d block (from the block-3000 update on) instead of RandomX. */
+    bool sha256d{false};
     /**
      * Minimum fee rate for transactions to be included. Providing a value
      * overrides the -blockmintxfee startup setting.

@@ -3,14 +3,27 @@
 Under development. A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
 * 5-minute blocks; total supply just under 111,000,000 QDC; reward 21.14285714 QDC after a 1,000-block slow start, × 2/3 every 1,750,000 blocks.
-* RandomX mining (CPU). Difficulty starts at the minimum and adjusts every block.
-* Post-quantum signatures only (SLH-DSA, NIST FIPS 205).
+* Mining: RandomX (CPU), and from block 3000 also SHA-256d (e.g. Bitaxe). Each has its own difficulty, adjusted every block.
+* Post-quantum signatures only: SLH-DSA (NIST FIPS 205, Vault addresses qd1z) and, from block 3000, ML-DSA-65 (FIPS 204, Fast addresses qd1r).
 * No premine, no admin keys, no hard-coded seed nodes. Connect with `addnode=<ip>:27333`, or over Tor (below).
 * Genesis block: d350adfc44d3cc5fb0279f41a798d7d1cf88165c440d15c3ae734a3f90bc75b7
 
 Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (build it yourself on macOS), and a short manual. Check every download against SHA256SUMS.txt.
 
-The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 1400 update).
+The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 3000 update).
+
+## Update before block 3000 (hard fork)
+
+Every node and wallet must run the new version (0.3) before block 3000. An old node stops following the chain at block 3000. Supply, reward schedule, existing coins and addresses do not change. Step-by-step guide for every new feature: `release-files/Quidcoin-Update-3000-Manual.txt`.
+
+From block 3000:
+
+* **Two kinds of blocks.** RandomX blocks (CPU) and SHA-256d blocks (SHA-256 miners such as a Bitaxe). The kind is marked by version bit 0x100. Each kind has its own LWMA-60 difficulty aiming at one block per 10 minutes, so about one block per 5 minutes overall. Whoever finds a valid block first gets it, same reward. The 2-hour emergency rule works per kind. Chain work counts the geometric mean of both kinds, so neither kind alone can easily rewrite the chain. Honest limit: very large SHA-256 farms can still mine SHA-256d blocks.
+* **Fast addresses (qd1r, ML-DSA-65)** beside Vault addresses (qd1z, SLH-DSA). Fast payments are about 6 times smaller. Safety switch: canary C4 is locked with an ML-DSA key; if it is ever spent, every node sees ML-DSA as broken, and from then on Fast coins can only move to Vault addresses. This is an alarm and a stop, not a full rescue: keep savings in Vault.
+* **Text in the chain** (OP_RETURN data, saved exactly as written): fee is 1/3 of the block reward for each 10,000 bytes (rounded up), paid to the miner of the NEXT block, so miners cannot add their own text for free. Max 1,000,000 bytes per transaction and per block. Block size limit is 2,000,000 bytes.
+* **Built-in Stratum server** for SHA-256 miners: `-stratum=3333`. The miner's user name is its payout address.
+
+New in the wallet (0.3): Fast or Vault when making an address; File > Quidcoin tools... with Import key file (moves coins from old key CSV files), Mining addresses list, Time-locked payment, Timestamp a file, Shared vault (2 of 3), and Text.
 
 ## Update before block 1400 (hard fork)
 
@@ -37,11 +50,11 @@ Beta. Under development. Built with AI assistance. Download `release-files/Quidc
 
 It installs the Quidcoin wallet window (Send, Receive, Transactions, address book, encryption, backup) with its own Tor. It runs a full node on your PC over Tor only, starts from the two known onion nodes and learns every other Quidcoin node from them. Your wallet stays on your PC in `%APPDATA%\Quidcoin-Wallet`. Back it up (File > Backup Wallet). Nobody can recover lost keys. Short manual: `release-files/Quidcoin-Wallet-Manual.txt`. Installer scripts: `contrib/qt-wallet-installer/`.
 
-Keys made by the older PowerShell wallet or `pqgetnewkey` can't be imported into it yet. Send those coins to an address from the new wallet.
+Coins on keys made by the older PowerShell wallet or `pqgetnewkey` (CSV files) can be moved in: File > Quidcoin tools... > Import key file.
 
 ## How to mine
 
-Mining is solo and uses your CPU (RandomX). There are no pools.
+Mining is solo. There are no pools. CPU mining uses RandomX.
 
 1. In Quidcoin Wallet: Receive > Create new receiving address. Copy the `qd1z...` address.
 2. Close the wallet. In PowerShell, paste this (put your address in, and how many CPU threads to use):
@@ -55,6 +68,8 @@ Add-Content "$env:APPDATA\Quidcoin-Wallet\quidcoin.conf" "mine=qd1zYOURADDRESS`r
 To stop mining, delete those two lines from `quidcoin.conf` (Notepad) and restart the wallet.
 
 Without the wallet window: `quidcoind -mine=qd1zYOURADDRESS -minethreads=2` (plus the Tor options above).
+
+**Bitaxe / SHA-256 miners (from block 3000):** add `stratum=3333` to `quidcoin.conf` and restart. In the Bitaxe settings use your PC's local IP, port 3333, user = your qd1z or qd1r address, password `x`. Allow port 3333 only on your home network; do not open it to the internet.
 
 ## Windows wallet (older PowerShell version)
 

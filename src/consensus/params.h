@@ -98,6 +98,16 @@ struct Params {
      *  (never easier than powLimit). INT_MAX = never. */
     int nEmergencyDiffHeight{std::numeric_limits<int>::max()};
     int64_t nEmergencyDiffGap{2 * 60 * 60};
+    /** Quidcoin block-3000 update (hard fork, from this height on): dual mining (RandomX + SHA-256d,
+     *  each with its own difficulty aiming at nAlgoTargetSpacing), ML-DSA-65 "Fast" addresses,
+     *  the text fee paid to the next block's miner, and a true 2 MB block size. INT_MAX = never. */
+    int nQuidForkHeight{std::numeric_limits<int>::max()};
+    /** Each mining algorithm aims at one block per this many seconds (2 algorithms -> half overall). */
+    int64_t nAlgoTargetSpacing{10 * 60};
+    /** Starting difficulty of the first SHA-256d block after the switch-over. */
+    uint32_t nShaStartBits{0};
+    /** Regtest test option only: the ML-DSA canary uses a KNOWN test key (seed 32 x 0x01), so tests can spend it. */
+    bool fMLDSACanaryTestKey{false};
     /**
      * Hashes of blocks that
      * - are known to be consensus valid, and

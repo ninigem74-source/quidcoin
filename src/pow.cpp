@@ -18,6 +18,8 @@
 #include <vector>
 #include <stdexcept>
 
+#include <consensus/powalgo.h>
+#include <hash.h>
 #include <randomx.h>
 #include <streams.h>
 
@@ -79,13 +81,134 @@ static unsigned int LwmaNextWorkRequired(const CBlockIndex* pindexLast, const Co
     return next_target.GetCompact();
 }
 
+/**
+ * Quidcoin dual mining (from nQuidForkHeight on): each algorithm has its own LWMA difficulty,
+ * computed only from its own blocks, aiming at one block per nAlgoTargetSpacing (10 minutes),
+ * so both together give about one block per 5 minutes. There is no balancing between them:
+ * whichever valid block comes first wins. The emergency rule works per algorithm: 2+ hours
+ * after that algorithm's latest block, its difficulty halves (again every further 2 hours).
+ */
+namespace {
+struct AlgoWindow {
+    std::vector<const CBlockIndex*> blocks; //!< newest first, same algorithm only
+    int64_t base_time{0};                    //!< time before the oldest block used (for its solve time)
+    bool have_base{false};
+};
+
+//! Latest blocks of `algo` up to and including `from`. For SHA-256d the search stops at the switch-over;
+//! the first SHA-256d block's solve time is measured from the block before the switch-over.
+AlgoWindow CollectAlgoWindow(const CBlockIndex* from, PowAlgo algo, size_t want, const Consensus::Params& params)
+{
+    AlgoWindow w;
+    const CBlockIndex* p{from};
+    for (int steps = 0; p && steps < 20'000 && w.blocks.size() < want; ++steps, p = p->pprev) {
+        if (algo == PowAlgo::SHA256D && p->nHeight < params.nQuidForkHeight) {
+            w.base_time = p->GetBlockTime(); // block just before the switch-over
+            w.have_base = true;
+            return w;
+        }
+        if (GetPowAlgo(p->nVersion, p->nHeight, params) == algo) w.blocks.push_back(p);
+    }
+    return w;
+}
+
+//! Emergency halvings for a block of this algorithm at time block_time whose previous same-algorithm
+//! block (or switch-over base) has time prev_time.
+int AlgoEmergencySteps(int64_t block_time, int64_t prev_time, const Consensus::Params& params)
+{
+    const int64_t gap{block_time - prev_time};
+    if (gap < params.nEmergencyDiffGap) return 0;
+    return int(std::min<int64_t>(gap / params.nEmergencyDiffGap, 256));
+}
+
+unsigned int DualAlgoNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader* pblock, const Consensus::Params& params)
+{
+    const int height{pindexLast->nHeight + 1};
+    const PowAlgo algo{pblock ? GetPowAlgo(pblock->nVersion, height, params) : PowAlgo::RANDOMX};
+    const arith_uint256 pow_limit{UintToArith256(params.powLimit)};
+    const int64_t T{params.nAlgoTargetSpacing};
+    const int64_t N_MAX{60};
+    // One block more than the window, for the oldest block's solve time.
+    AlgoWindow w{CollectAlgoWindow(pindexLast, algo, N_MAX + 1, params)};
+    if (w.blocks.empty()) {
+        // No block of this algorithm yet: the first SHA-256d block uses the starting difficulty.
+        unsigned int bits{algo == PowAlgo::SHA256D ? params.nShaStartBits : pindexLast->nBits};
+        if (pblock && w.have_base) {
+            const int steps{AlgoEmergencySteps(pblock->GetBlockTime(), w.base_time, params)};
+            arith_uint256 t; t.SetCompact(bits);
+            if (steps >= 256 || t > (pow_limit >> steps)) return pow_limit.GetCompact();
+            t <<= steps;
+            bits = t.GetCompact();
+        }
+        return bits;
+    }
+    int64_t N;
+    int64_t previous_timestamp;
+    if (int64_t(w.blocks.size()) > N_MAX) {
+        N = N_MAX;
+        previous_timestamp = w.blocks[N_MAX]->GetBlockTime();
+    } else if (w.have_base) {
+        N = w.blocks.size();
+        previous_timestamp = w.base_time;
+    } else {
+        // Short chain (tests only): use what there is.
+        N = int64_t(w.blocks.size()) - 1;
+        if (N < 1) return w.blocks[0]->nBits;
+        previous_timestamp = w.blocks[N]->GetBlockTime();
+    }
+    // Times of the blocks before each window block (for emergency steps inside the average).
+    const int64_t k = N * (N + 1) * T / 2;
+    arith_uint256 sum_target;
+    int64_t sum_weighted_solvetimes = 0;
+    int64_t prev_raw_time{previous_timestamp};
+    for (int64_t j = 1; j <= N; ++j) {
+        const CBlockIndex* block{w.blocks[N - j]};
+        const int64_t raw_prev_time{prev_raw_time};
+        prev_raw_time = block->GetBlockTime();
+        const int64_t this_timestamp = std::max(block->GetBlockTime(), previous_timestamp + 1);
+        const int64_t solvetime = std::min(6 * T, this_timestamp - previous_timestamp);
+        previous_timestamp = this_timestamp;
+        sum_weighted_solvetimes += solvetime * j;
+        arith_uint256 target;
+        target.SetCompact(block->nBits);
+        // Emergency blocks count as at most 4 times easier than normal in the average
+        // (same as the single-algorithm rule). Blocks before the switch-over keep their old rule.
+        int steps{0};
+        if (block->nHeight >= params.nQuidForkHeight) {
+            steps = AlgoEmergencySteps(block->GetBlockTime(), raw_prev_time, params);
+        } else {
+            steps = EmergencySteps(block, block->GetBlockTime(), params);
+        }
+        if (steps > 2) target >>= (steps - 2);
+        sum_target += target / (k * N);
+    }
+    arith_uint256 next_target = sum_target * sum_weighted_solvetimes;
+    if (next_target > pow_limit) next_target = pow_limit;
+    unsigned int normal{next_target.GetCompact()};
+    if (!pblock) return normal;
+    const int steps{AlgoEmergencySteps(pblock->GetBlockTime(), w.blocks[0]->GetBlockTime(), params)};
+    if (steps == 0) return normal;
+    arith_uint256 target;
+    target.SetCompact(normal);
+    if (steps >= 256 || target > (pow_limit >> steps)) return pow_limit.GetCompact();
+    target <<= steps;
+    return target.GetCompact();
+}
+} // namespace
+
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params)
 {
     assert(pindexLast != nullptr);
     unsigned int nProofOfWorkLimit = UintToArith256(params.powLimit).GetCompact();
 
     // Quidcoin: adjust every block with LWMA (regtest keeps a fixed difficulty).
-    if (params.fPowNoRetargeting) return pindexLast->nBits;
+    if (params.fPowNoRetargeting) {
+        // Regtest without -test=lwma: fixed difficulty; the first SHA-256d block uses its starting value.
+        if (pblock && pindexLast->nHeight + 1 >= params.nQuidForkHeight &&
+            GetPowAlgo(pblock->nVersion, pindexLast->nHeight + 1, params) == PowAlgo::SHA256D) return params.nShaStartBits;
+        return pindexLast->nBits;
+    }
+    if (pindexLast->nHeight + 1 >= params.nQuidForkHeight) return DualAlgoNextWorkRequired(pindexLast, pblock, params);
     const unsigned int normal{LwmaNextWorkRequired(pindexLast, params)};
     // Emergency difficulty: a block 2+ hours after the previous one needs half the work,
     // a quarter after 4+ hours, and so on (never easier than powLimit).
@@ -339,6 +462,10 @@ uint256 GetRandomXPowHash(const CBlockHeader& header, const uint256& seed)
 bool CheckRandomXProofOfWork(const CBlockHeader& header, const CBlockIndex* pindexPrev, const Consensus::Params& params)
 {
     if (EnableFuzzDeterminism()) return true;
+    // Quidcoin dual mining: a SHA-256d block's proof of work is its ordinary block hash (double SHA-256).
+    if (GetPowAlgo(header.nVersion, pindexPrev->nHeight + 1, params) == PowAlgo::SHA256D) {
+        return CheckProofOfWorkImpl(header.GetHash(), header.nBits, params);
+    }
     return CheckProofOfWorkImpl(GetRandomXPowHash(header, GetRandomXSeedHash(pindexPrev)), header.nBits, params);
 }
 

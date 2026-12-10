@@ -78,7 +78,9 @@ TransactionError BroadcastTransaction(NodeContext& node,
                 const MempoolAcceptResult result = node.chainman->ProcessTransaction(tx, /*test_accept=*/ true);
                 if (result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
                     return HandleATMPError(result.m_state, err_string);
-                } else if (check_max_fee && result.m_base_fees.value() > max_tx_fee) {
+                } else if (check_max_fee && result.m_base_fees.value() >
+                           max_tx_fee + QuidTextFee(QuidTextBytes(*tx), WITH_LOCK(::cs_main, return node.chainman->ActiveChain().Height()) + 1, node.chainman->GetConsensus())) {
+                    // (Quidcoin: the required text fee does not count towards the fee limit.)
                     return TransactionError::MAX_FEE_EXCEEDED;
                 }
             }

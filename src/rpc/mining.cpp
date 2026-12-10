@@ -14,6 +14,7 @@
 #include <chainparams.h>
 #include <chainparamsbase.h>
 #include <consensus/amount.h>
+#include <consensus/powalgo.h>
 #include <consensus/consensus.h>
 #include <consensus/merkle.h>
 #include <consensus/params.h>
@@ -178,8 +179,14 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t&
         seed = GetRandomXSeedHash(prev);
     }
     // Easy targets (regtest): light mode. Harder targets: build the 2 GiB dataset once, then hash fast.
-    const bool use_fast{(arith_uint256{1} << 250) > *DeriveTarget(block.nBits, chainman.GetConsensus().powLimit)};
-    auto pow_hash = [&] { return use_fast ? GetRandomXPowHashFast(block, seed) : GetRandomXPowHash(block, seed); };
+    bool sha{false};
+    {
+        LOCK(cs_main);
+        const CBlockIndex* prev{chainman.m_blockman.LookupBlockIndex(block.hashPrevBlock)};
+        sha = GetPowAlgo(block.nVersion, prev->nHeight + 1, chainman.GetConsensus()) == PowAlgo::SHA256D;
+    }
+    const bool use_fast{!sha && (arith_uint256{1} << 250) > *DeriveTarget(block.nBits, chainman.GetConsensus().powLimit)};
+    auto pow_hash = [&] { return sha ? block.GetHash() : use_fast ? GetRandomXPowHashFast(block, seed) : GetRandomXPowHash(block, seed); };
     while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !CheckProofOfWorkImpl(pow_hash(), block.nBits, chainman.GetConsensus()) && !chainman.m_interrupt) {
         ++block.nNonce;
         --max_tries;
@@ -202,11 +209,11 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t&
     return true;
 }
 
-static UniValue generateBlocks(ChainstateManager& chainman, Mining& miner, const CScript& coinbase_output_script, int nGenerate, uint64_t nMaxTries)
+static UniValue generateBlocks(ChainstateManager& chainman, Mining& miner, const CScript& coinbase_output_script, int nGenerate, uint64_t nMaxTries, bool sha256d = false)
 {
     UniValue blockHashes(UniValue::VARR);
     while (nGenerate > 0 && !chainman.m_interrupt) {
-        std::unique_ptr<BlockTemplate> block_template(miner.createNewBlock({ .coinbase_output_script = coinbase_output_script }, /*cooldown=*/false));
+        std::unique_ptr<BlockTemplate> block_template(miner.createNewBlock({ .sha256d = sha256d, .coinbase_output_script = coinbase_output_script }, /*cooldown=*/false));
         CHECK_NONFATAL(block_template);
 
         std::shared_ptr<const CBlock> block_out;
@@ -310,6 +317,7 @@ static RPCMethod generatetoaddress()
              {"nblocks", RPCArg::Type::NUM, RPCArg::Optional::NO, "How many blocks are generated."},
              {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The address to send the newly generated quidcoin to."},
              {"maxtries", RPCArg::Type::NUM, RPCArg::Default{DEFAULT_MAX_TRIES}, "How many iterations to try."},
+             {"algo", RPCArg::Type::STR, RPCArg::Default{"randomx"}, "Proof of work after the block-3000 update: randomx or sha256d."},
          },
          RPCResult{
              RPCResult::Type::ARR, "", "hashes of blocks generated",
@@ -337,8 +345,10 @@ static RPCMethod generatetoaddress()
     ChainstateManager& chainman = EnsureChainman(node);
 
     CScript coinbase_output_script = GetScriptForDestination(destination);
+    const std::string algo{request.params[3].isNull() ? "randomx" : request.params[3].get_str()};
+    if (algo != "randomx" && algo != "sha256d") throw JSONRPCError(RPC_INVALID_PARAMETER, "algo must be randomx or sha256d");
 
-    return generateBlocks(chainman, miner, coinbase_output_script, num_blocks, max_tries);
+    return generateBlocks(chainman, miner, coinbase_output_script, num_blocks, max_tries, algo == "sha256d");
 },
     };
 }

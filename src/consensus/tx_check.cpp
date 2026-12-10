@@ -41,7 +41,8 @@ bool CheckTransaction(const CTransaction& tx, TxValidationState& state)
         // (witness v2, 32 bytes) or an OP_RETURN data output (data handled exactly as in Bitcoin Core).
         if (!txout.scriptPubKey.empty() && txout.scriptPubKey[0] == OP_RETURN) {
             // data output: allowed
-        } else if (!IsPQOutputScript(txout.scriptPubKey)) {
+        } else if (!IsPQOutputScript(txout.scriptPubKey) && !IsMLDSAOutputScript(txout.scriptPubKey)) {
+            // (ML-DSA "Fast" outputs are only valid from the block-3000 update on; checked with the block height.)
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-nonpq-output");
         }
         nValueOut += txout.nValue;

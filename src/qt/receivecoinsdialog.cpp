@@ -94,7 +94,8 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
             if (model->wallet().getDefaultAddressType() == type) ui->addressType->setCurrentIndex(index);
         };
         // Quidcoin: the only spendable kind is the post-quantum (SLH-DSA) address, qd1z...
-        add_address_type(OutputType::BECH32M, tr("Quantum-safe (qd1z)"), tr("Post-quantum SLH-DSA address. The only kind Quidcoin accepts."));
+        add_address_type(OutputType::BECH32M, tr("Vault (qd1z, savings)"), tr("SLH-DSA address: strongest quantum safety, bigger and slower payments. Good for savings."));
+        add_address_type(OutputType::BECH32, tr("Fast (qd1r, daily use)"), tr("ML-DSA-65 address: about 6x smaller payments for daily use. Works from block 3000. If ML-DSA is ever broken, Fast coins may only move to Vault addresses."));
 
         // Set the button to be enabled or disabled based on whether the wallet can give out new addresses.
         ui->receiveButton->setEnabled(model->wallet().canGetAddresses());
@@ -173,7 +174,9 @@ void ReceiveCoinsDialog::on_receiveButton_clicked()
         break;
     case AddressTableModel::EditStatus::KEY_GENERATION_FAILURE:
         QMessageBox::critical(this, windowTitle(),
-            tr("Could not generate new %1 address").arg(QString::fromStdString(FormatOutputType(address_type))),
+            address_type == OutputType::BECH32 ?
+                tr("Could not make a Fast address. Fast addresses open shortly before block 3000. If the wallet is encrypted, unlock it once so the wallet can add Fast keys.") :
+                tr("Could not generate new %1 address").arg(QString::fromStdString(FormatOutputType(address_type))),
             QMessageBox::Ok, QMessageBox::Ok);
         break;
     // These aren't valid return values for our action

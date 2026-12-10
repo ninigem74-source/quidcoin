@@ -52,7 +52,8 @@ WalletDescriptor GenerateWalletDescriptor(const CExtPubKey& master_key, const Ou
         break;
     }
     case OutputType::BECH32: {
-        desc_prefix = "wpkh(" + xpub + "/84h";
+        // Quidcoin: "bech32" / "fast" means Fast (ML-DSA-65) mq() addresses, qd1r..., from the block-3000 update on.
+        desc_prefix = "mq(" + xpub + "/84h";
         break;
     }
     case OutputType::BECH32M: {

@@ -1731,6 +1731,8 @@ bool GenericTransactionSignatureChecker<T>::CheckPQSignature(std::span<const uns
     // Quidcoin: the signature has no sighash byte; it always signs SIGHASH_ALL.
     if (amount < 0) return HandleMissingData(m_mdb);
     const uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, SIGHASH_ALL, amount, SigVersion::WITNESS_V0, this->txdata, &m_sighash_cache);
+    // The key size tells the two schemes apart: 64 bytes = SLH-DSA (Vault), 1952 bytes = ML-DSA (Fast).
+    if (pubkey.size() == MLDSA_PUBKEY_SIZE) return MLDSAVerify(sig, sighash, pubkey);
     return PQVerify(sig, sighash, pubkey);
 }
 
@@ -1992,6 +1994,17 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             return set_success(serror);
         }
         return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+    } else if (witversion == 3 && program.size() == 32 && !is_p2sh) {
+        // Quidcoin Fast output (ML-DSA-65), from the block-3000 update. See script/pqsig.h.
+        // (Before the update such outputs cannot be created, so there is nothing to spend.)
+        const CScript script_code = CScript() << OP_3 << program;
+        const uint256 prog{std::span<const unsigned char>{program}};
+        if (stack.size() != 2) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        const valtype& sig = stack[0];
+        const valtype& pubkey = stack[1];
+        if (pubkey.size() != MLDSA_PUBKEY_SIZE || MLDSAKeyProgram(pubkey) != prog) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        if (!checker.CheckPQSignature(sig, pubkey, script_code)) return set_error(serror, SCRIPT_ERR_EVAL_FALSE);
+        return set_success(serror);
     } else if (witversion == 1 && program.size() == WITNESS_V1_TAPROOT_SIZE && !is_p2sh) {
         // BIP341 Taproot: 32-byte non-P2SH witness v1 program (which encodes a P2C-tweaked pubkey)
         if (!(flags & SCRIPT_VERIFY_TAPROOT)) return set_success(serror);

@@ -28,6 +28,15 @@ add_library(quidcoin_slhdsa STATIC EXCLUDE_FROM_ALL
 )
 set_target_properties(quidcoin_slhdsa PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 target_include_directories(quidcoin_slhdsa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/slhdsa)
+# Quidcoin: ML-DSA-65 (FIPS 204) from github.com/pq-code-package/mldsa-native (Apache-2.0/ISC/MIT),
+# portable C only (no assembly), one compilation unit. Randomness is always passed in by Quidcoin code.
+add_library(quidcoin_mldsa STATIC EXCLUDE_FROM_ALL mldsa/mldsa_native.c)
+set_target_properties(quidcoin_mldsa PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+target_compile_definitions(quidcoin_mldsa PUBLIC
+  MLD_CONFIG_PARAMETER_SET=65 MLD_CONFIG_NAMESPACE_PREFIX=quid_mldsa MLD_CONFIG_NO_RANDOMIZED_API
+  MLD_CONFIG_INTERNAL_API_QUALIFIER=static
+)
+target_include_directories(quidcoin_mldsa PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/mldsa)
 if (ENABLE_IPC AND NOT WITH_EXTERNAL_LIBMULTIPROCESS)
   include(../cmake/libmultiprocess.cmake)
   add_libmultiprocess(ipc/libmultiprocess)
@@ -86,6 +95,7 @@ add_library(bitcoin_consensus STATIC EXCLUDE_FROM_ALL
   pubkey.cpp
   script/interpreter.cpp
   script/pqsig.cpp
+  consensus/quidtext.cpp
   script/script.cpp
   script/script_error.cpp
   uint256.cpp
@@ -97,6 +107,7 @@ target_link_libraries(bitcoin_consensus
     secp256k1
   PUBLIC
     quidcoin_slhdsa
+    quidcoin_mldsa
 )
 
 if(WITH_ZMQ)
@@ -246,6 +257,7 @@ add_library(bitcoin_node STATIC EXCLUDE_FROM_ALL
   node/mempool_persist.cpp
   node/mempool_persist_args.cpp
   node/miner.cpp
+  node/quidstratum.cpp
   node/quidminer.cpp
   node/mining_args.cpp
   node/mini_miner.cpp

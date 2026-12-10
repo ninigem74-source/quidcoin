@@ -35,7 +35,7 @@ inline constexpr unsigned int MINIMUM_BLOCK_RESERVED_WEIGHT{2000};
 /** Default for -blockmintxfee, which sets the minimum feerate for a transaction in blocks created by mining code **/
 inline constexpr unsigned int DEFAULT_BLOCK_MIN_TX_FEE{1000}; // Quidcoin: 1 sat/vB (big PQ signatures make cheap spam costly for everyone)
 /** The maximum weight for transactions we're willing to relay/mine */
-inline constexpr int32_t MAX_STANDARD_TX_WEIGHT{400'000};
+inline constexpr int32_t MAX_STANDARD_TX_WEIGHT{4'400'000}; // Quidcoin: room for one 1 MB text transaction
 /** The minimum non-witness size for transactions we're willing to relay/mine: one larger than 64  */
 inline constexpr unsigned int MIN_STANDARD_TX_NONWITNESS_SIZE{65};
 /** Maximum number of signature check operations in an IsStandard() P2SH script */
@@ -71,7 +71,7 @@ inline constexpr unsigned int DEFAULT_MIN_RELAY_TX_FEE{1000}; // Quidcoin: 1 sat
 /** Maximum number of transactions per cluster (default) */
 inline constexpr unsigned int DEFAULT_CLUSTER_LIMIT{64};
 /** Maximum size of cluster in virtual kilobytes */
-inline constexpr unsigned int DEFAULT_CLUSTER_SIZE_LIMIT_KVB{101};
+inline constexpr unsigned int DEFAULT_CLUSTER_SIZE_LIMIT_KVB{1'200}; // Quidcoin: room for a 1 MB text transaction
 /** Default for -limitancestorcount, max number of in-mempool ancestors */
 inline constexpr unsigned int DEFAULT_ANCESTOR_LIMIT{25};
 /** Default for -limitdescendantcount, max number of in-mempool descendants */

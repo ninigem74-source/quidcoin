@@ -27,6 +27,8 @@
 #include <wallet/fees.h>
 #include <wallet/receive.h>
 #include <wallet/spend.h>
+#include <consensus/quidtext.h>
+#include <chainparams.h>
 
 #include <script/pqsig.h>
 #include <wallet/transaction.h>
@@ -1068,13 +1070,23 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
 {
     AssertLockHeld(wallet.cs_wallet);
 
-    // Quidcoin: consensus only accepts post-quantum (qd1z...) outputs and OP_RETURN data.
+    // Quidcoin: consensus only accepts post-quantum outputs (Vault qd1z..., Fast qd1r... from block 3000) and OP_RETURN data.
+    // Text (OP_RETURN data) needs the text fee (1/3 of the block reward per 10,000 bytes) on top of the normal fee.
+    int64_t text_bytes{0};
+    const int next_height{wallet.GetLastBlockHeight() + 1};
+    const Consensus::Params& qparams{Params().GetConsensus()};
     for (const auto& recipient : vecSend) {
         const CScript spk{GetScriptForDestination(recipient.dest)};
-        if (!IsPQOutputScript(spk) && !(spk.size() > 0 && spk[0] == OP_RETURN)) {
-            return util::Error{_("Quidcoin can only pay to quantum-safe addresses (they start with qd1z).")};
+        if (spk.size() > 0 && spk[0] == OP_RETURN) {
+            text_bytes += spk.size();
+        } else if (IsMLDSAOutputScript(spk)) {
+            if (next_height < qparams.nQuidForkHeight) return util::Error{strprintf(_("Fast addresses (qd1r) can receive coins from block %d on."), qparams.nQuidForkHeight)};
+        } else if (!IsPQOutputScript(spk)) {
+            return util::Error{_("Quidcoin can only pay to quantum-safe addresses (they start with qd1z or qd1r).")};
         }
     }
+    if (text_bytes > QUID_TEXT_MAX_BYTES) return util::Error{_("Too much text: at most 1,000,000 bytes per transaction.")};
+    const CAmount text_fee{QuidTextFee(text_bytes, next_height, qparams)};
 
     FastRandomContext rng_fast;
     CMutableTransaction txNew; // The resulting transaction that we make
@@ -1203,7 +1215,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
 
     // Include the fees for things that aren't inputs, excluding the change output
     const CAmount not_input_fees = coin_selection_params.m_effective_feerate.GetFee(coin_selection_params.m_subtract_fee_outputs ? 0 : coin_selection_params.tx_noinputs_size);
-    CAmount selection_target = recipients_sum + not_input_fees;
+    CAmount selection_target = recipients_sum + not_input_fees + text_fee;
 
     // This can only happen if feerate is 0, and requested destinations are value of 0 (e.g. OP_RETURN)
     // and no pre-selected inputs. This will result in 0-input transaction, which is consensus-invalid anyways
@@ -1343,7 +1355,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     if (nBytes == -1) {
         return util::Error{_("Missing solving data for estimating transaction size")};
     }
-    CAmount fee_needed = coin_selection_params.m_effective_feerate.GetFee(nBytes) + result.GetTotalBumpFees();
+    CAmount fee_needed = coin_selection_params.m_effective_feerate.GetFee(nBytes) + result.GetTotalBumpFees() + text_fee;
     const CAmount output_value = CalculateOutputValue(txNew);
     Assume(recipients_sum + change_amount == output_value);
     CAmount current_fee = result.GetSelectedValue() - output_value;
@@ -1427,7 +1439,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         return util::Error{_("Transaction too large")};
     }
 
-    if (current_fee > wallet.m_default_max_tx_fee) {
+    if (current_fee - text_fee > wallet.m_default_max_tx_fee) {
         return util::Error{TransactionErrorString(TransactionError::MAX_FEE_EXCEEDED)};
     }
 

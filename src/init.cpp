@@ -65,6 +65,7 @@
 #include <node/mining_args.h>
 #include <node/mining_types.h>
 #include <node/quidminer.h>
+#include <node/quidstratum.h>
 #include <key_io.h>
 #include <addresstype.h>
 #include <node/peerman_args.h>
@@ -322,6 +323,7 @@ void Shutdown(NodeContext& node)
     /// Be sure that anything that writes files or flushes caches only does this if the respective
     /// module was initialized.
     util::ThreadRename("shutoff");
+    node::StopQuidStratum();
     node::StopQuidMiner();
     if (node.mempool) node.mempool->AddTransactionsUpdated(1);
 
@@ -739,6 +741,9 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-mine=<address>", "Quidcoin: run the built-in RandomX CPU miner and pay rewards to <address> (needs about 2.1 GiB of memory)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-mineaddressfile=<file>", "Quidcoin: built-in miner pays each block to the next address from <file> in turn (one address per line, or a CSV with an address column; block at height h pays address number ((h-1) mod count) + 1). Addresses only: a file with private keys is refused", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-mineanchor=<hash>", "Quidcoin: write this 64-hex-character hash (e.g. SHA-256 of a release's SHA256SUMS.txt) into a zero-value OP_RETURN output of the next block the built-in miner finds, once", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-stratum=<port>", "Quidcoin: run a Stratum server on <port> (e.g. 3333) so SHA-256d miners such as a Bitaxe can mine solo to this node, from the block-3000 update on. In the miner, set the user name to your Quidcoin address", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-stratumbind=<ip>", "Quidcoin: address the Stratum server listens on (default: 0.0.0.0 = all, so miners on your home network can reach it; your router keeps it off the internet)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-stratumdiff=<n>", "Quidcoin: share difficulty sent to Stratum miners (default: 1000; only affects how often the miner reports work)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-minethreads=<n>", "Quidcoin: number of CPU threads for the built-in miner (default: 1)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-blockversion=<n>", "Override block version to test forking scenarios", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::BLOCK_CREATION);
 
@@ -2465,6 +2470,21 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
         }
         const int threads{std::clamp<int>(args.GetIntArg("-minethreads", 1), 1, 256)};
         node::StartQuidMiner(node, payouts, threads, anchor);
+    }
+
+    if (args.IsArgSet("-stratum")) {
+        const auto port{ToIntegral<uint16_t>(args.GetArg("-stratum", ""))};
+        if (!port || *port == 0) return InitError(Untranslated("-stratum needs a port number, e.g. -stratum=3333"));
+        std::vector<CScript> payouts;
+        if (args.IsArgSet("-mine")) {
+            const CTxDestination dest{DecodeDestination(args.GetArg("-mine", ""))};
+            if (IsValidDestination(dest)) payouts.push_back(GetScriptForDestination(dest));
+        }
+        const double diff{std::max(0.001, std::stod(args.GetArg("-stratumdiff", "1000")))};
+        std::string error;
+        if (!node::StartQuidStratum(node, args.GetArg("-stratumbind", "0.0.0.0"), *port, payouts, diff, error)) {
+            return InitError(Untranslated("Stratum server: " + error));
+        }
     }
 
     uiInterface.InitMessage(_("Done loading"));

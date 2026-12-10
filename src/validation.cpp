@@ -43,6 +43,7 @@
 #include <crypto/sha256.h>
 #include <crypto/sha512.h>
 #include <script/pqsig.h>
+#include <consensus/quidtext.h>
 #include <script/script.h>
 #include <script/sigcache.h>
 #include <signet.h>
@@ -900,6 +901,28 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     // The mempool holds txs for the next block, so pass height+1 to CheckTxInputs
     if (!Consensus::CheckTxInputs(tx, state, m_view, m_active_chainstate.m_chain.Height() + 1, ws.m_base_fees)) {
         return false; // state filled in by CheckTxInputs
+    }
+
+    // Quidcoin block-3000 update rules for the next block.
+    {
+        const int next_height{m_active_chainstate.m_chain.Height() + 1};
+        const Consensus::Params& qparams{m_active_chainstate.m_chainman.GetConsensus()};
+        const int64_t text{QuidTextBytes(tx)};
+        if (next_height < qparams.nQuidForkHeight) {
+            for (const CTxOut& out : tx.vout) {
+                if (IsMLDSAOutputScript(out.scriptPubKey)) return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-mldsa-early", "Fast (ML-DSA) addresses start at the block-3000 update");
+            }
+            // Old relay size limit until the update (bigger transactions could not fit a block yet).
+            if (GetTransactionWeight(tx) > 400'000) return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "tx-size");
+        } else {
+            if (text > QUID_TEXT_MAX_BYTES) return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-text-size", "more than 1,000,000 bytes of text");
+            const CAmount text_fee{QuidTextFee(text, next_height, qparams)};
+            if (ws.m_base_fees < text_fee) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-text-fee",
+                                     strprintf("text needs a fee of %s QDC (1/3 of the block reward per 10,000 bytes), fee is %s", FormatMoney(text_fee), FormatMoney(ws.m_base_fees)));
+            }
+            if (QuidMLDSABroken(m_active_chainstate.m_chain.Tip()) && !QuidCheckMLDSABroken(tx, m_view, state)) return false;
+        }
     }
 
     if (m_pool.m_opts.require_standard) {
@@ -1844,21 +1867,7 @@ PackageMempoolAcceptResult ProcessNewPackage(Chainstate& active_chainstate, CTxM
 
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams)
 {
-    // Quidcoin emission: start at 37,000,000 / 1,750,000 QDC per block, then every
-    // nSubsidyHalvingInterval blocks multiply by 2/3 (integer maths, rounding down).
-    // Each era releases one third of what is left; the total stays just under 111,000,000 QDC.
-    // Slow start (anti-instamine): blocks 0..S-1 pay full * height / S, and the era
-    // boundaries move S/2 blocks later, so the coins not paid at the start are paid
-    // at the end of the first era instead (the total changes by less than one block reward).
-    const CAmount full = 37'000'000 * COIN / 1'750'000;
-    const int ss = consensusParams.nSlowStartBlocks;
-    if (nHeight < ss) return full * nHeight / ss;
-    const int eras = (nHeight - ss / 2) / consensusParams.nSubsidyHalvingInterval;
-    CAmount nSubsidy = full;
-    for (int i = 0; i < eras && nSubsidy > 0; ++i) {
-        nSubsidy = nSubsidy * 2 / 3;
-    }
-    return nSubsidy;
+    return QuidBlockSubsidy(nHeight, consensusParams); // see consensus/quidtext.cpp
 }
 
 CoinsViews::CoinsViews(DBParams db_params, CoinsViewOptions options)
@@ -2538,6 +2547,11 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
 
     std::vector<int> prevheights;
     CAmount canary_delta{0}; // Quidcoin: change in the built-in canaries' combined value
+    // Quidcoin block-3000 update: text fees (passed on to the next block) and the ML-DSA escape rule.
+    const bool quid_fork{pindex->nHeight >= params.GetConsensus().nQuidForkHeight};
+    const bool mldsa_broken_before{QuidMLDSABroken(pindex->pprev)};
+    bool mldsa_broken_here{false};
+    CAmount text_fees_here{0};
     CAmount nFees = 0;
     int nInputs = 0;
     int64_t nSigOpsCost = 0;
@@ -2561,6 +2575,23 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
                 break;
             }
             nFees += txfee;
+            if (quid_fork) {
+                const CAmount text_fee{QuidTextFee(QuidTextBytes(tx), pindex->nHeight, params.GetConsensus())};
+                if (txfee < text_fee) {
+                    state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-text-fee",
+                                  strprintf("transaction %s pays fee %d, its text needs %d", tx.GetHash().ToString(), txfee, text_fee));
+                    break;
+                }
+                text_fees_here += text_fee;
+                if (mldsa_broken_before) {
+                    TxValidationState tx_state;
+                    if (!QuidCheckMLDSABroken(tx, view, tx_state)) {
+                        state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, tx_state.GetRejectReason(), tx_state.GetDebugMessage() + " in transaction " + tx.GetHash().ToString());
+                        break;
+                    }
+                }
+                mldsa_broken_here |= QuidSpendsMLDSACanary(tx, view, params.GetConsensus());
+            }
             for (const CTxIn& txin : tx.vin) {
                 const Coin& spent{view.AccessCoin(txin.prevout)};
                 if (IsBuiltinCanaryScript(spent.out.scriptPubKey)) canary_delta -= spent.out.nValue;
@@ -2646,7 +2677,17 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
              Ticks<SecondsDouble>(m_chainman.time_connect),
              Ticks<MillisecondsDouble>(m_chainman.time_connect) / m_chainman.num_blocks_total);
 
-    CAmount blockReward = nFees + GetBlockSubsidy(pindex->nHeight, params.GetConsensus());
+    // Quidcoin: the text fees in this block go to the next block's miner; this block's miner gets the
+    // text fees of the block before it instead.
+    if (mldsa_broken_before) {
+        // Coinbase outputs follow the escape rule too (no new Fast outputs).
+        TxValidationState tx_state;
+        if (state.IsValid() && !QuidCheckMLDSABroken(*block.vtx[0], view, tx_state)) {
+            state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, tx_state.GetRejectReason(), "coinbase");
+        }
+    }
+    const CAmount text_fees_prev{quid_fork ? QuidPrevTextFees(pindex->pprev) : 0};
+    CAmount blockReward = nFees - text_fees_here + text_fees_prev + GetBlockSubsidy(pindex->nHeight, params.GetConsensus());
     if (block.vtx[0]->GetValueOut() > blockReward && state.IsValid()) {
         state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-amount",
                       strprintf("coinbase pays too much (actual=%d vs limit=%d)", block.vtx[0]->GetValueOut(), blockReward));
@@ -2700,6 +2741,15 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     if (!pindex->IsValid(BLOCK_VALID_SCRIPTS)) {
         pindex->RaiseValidity(BLOCK_VALID_SCRIPTS);
         m_blockman.m_dirty_blockindex.insert(pindex);
+    }
+    // Quidcoin ML-DSA escape rule: remember (in the block index) that this chain spent the ML-DSA canary.
+    if ((mldsa_broken_before || mldsa_broken_here) && !(pindex->nStatus & BLOCK_MLDSA_BROKEN)) {
+        pindex->nStatus |= BLOCK_MLDSA_BROKEN;
+        m_blockman.m_dirty_blockindex.insert(pindex);
+        if (mldsa_broken_here) {
+            LogWarning("ML-DSA CANARY SPENT in block %s (height %d): ML-DSA (Fast addresses) is treated as broken. From the next block on, Fast coins may only move to Vault (qd1z) addresses.",
+                       block.GetHash().ToString(), pindex->nHeight);
+        }
     }
 
     // add this block to the view's block chain
@@ -3234,7 +3284,85 @@ std::vector<CScript> QuidcoinCanaryScripts()
     const std::string c3{"Quidcoin canary program"};
     CSHA256().Write(reinterpret_cast<const unsigned char*>(c3.data()), c3.size()).Finalize(program.begin());
     scripts.push_back(PQScriptForProgram(program));
+    // C4 (block-3000 update): ML-DSA Fast-address trap. Spending it also switches on the ML-DSA escape rule.
+    scripts.push_back(MLDSACanaryScript());
     return scripts;
+}
+
+CAmount QuidBlockTextFees(const CBlock& block, int height, const Consensus::Params& params)
+{
+    CAmount total{0};
+    if (height < params.nQuidForkHeight) return 0;
+    for (const auto& tx : block.vtx) total += QuidTextFee(QuidTextBytes(*tx), height, params);
+    return total;
+}
+
+CScript QuidMLDSATriggerScript(const Consensus::Params& params)
+{
+    if (params.fMLDSACanaryTestKey) {
+        std::vector<unsigned char> pk;
+        const std::vector<unsigned char> seed(MLDSA_SEED_SIZE, 0x01);
+        MLDSAPubKeyFromSeed(seed, pk);
+        return MLDSAScriptForProgram(MLDSAKeyProgram(pk));
+    }
+    return MLDSACanaryScript();
+}
+
+bool QuidSpendsMLDSACanary(const CTransaction& tx, const CCoinsViewCache& view, const Consensus::Params& params)
+{
+    static const CScript real{MLDSACanaryScript()};
+    const CScript canary{params.fMLDSACanaryTestKey ? QuidMLDSATriggerScript(params) : real};
+    if (tx.IsCoinBase()) return false;
+    for (const CTxIn& in : tx.vin) {
+        if (view.AccessCoin(in.prevout).out.scriptPubKey == canary) return true;
+    }
+    return false;
+}
+
+bool QuidCheckMLDSABroken(const CTransaction& tx, const CCoinsViewCache& view, TxValidationState& state)
+{
+    for (const CTxOut& out : tx.vout) {
+        if (IsMLDSAOutputScript(out.scriptPubKey)) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-mldsa-broken-output", "ML-DSA is broken: no new Fast outputs");
+        }
+    }
+    bool spends_fast{false};
+    if (!tx.IsCoinBase()) {
+        for (const CTxIn& in : tx.vin) spends_fast |= IsMLDSAOutputScript(view.AccessCoin(in.prevout).out.scriptPubKey);
+    }
+    if (spends_fast) {
+        for (const CTxOut& out : tx.vout) {
+            if (!IsPQOutputScript(out.scriptPubKey)) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-mldsa-escape", "ML-DSA is broken: Fast coins may only move to Vault addresses");
+            }
+        }
+    }
+    return true;
+}
+
+namespace {
+//! Text fees of recently connected blocks (passed on to the next block's miner), by block hash.
+Mutex g_text_fee_mutex;
+std::map<uint256, CAmount> g_text_fee_cache GUARDED_BY(g_text_fee_mutex);
+} // namespace
+
+CAmount Chainstate::QuidPrevTextFees(const CBlockIndex* prev)
+{
+    const Consensus::Params& params{m_chainman.GetConsensus()};
+    if (!prev || prev->nHeight < params.nQuidForkHeight) return 0;
+    {
+        LOCK(g_text_fee_mutex);
+        if (auto it{g_text_fee_cache.find(prev->GetBlockHash())}; it != g_text_fee_cache.end()) return it->second;
+    }
+    CBlock block;
+    if (!m_blockman.ReadBlock(block, *prev)) {
+        throw std::runtime_error(strprintf("Quidcoin: cannot read block %s to find its text fees", prev->GetBlockHash().ToString()));
+    }
+    const CAmount fees{QuidBlockTextFees(block, prev->nHeight, params)};
+    LOCK(g_text_fee_mutex);
+    if (g_text_fee_cache.size() > 64) g_text_fee_cache.clear();
+    g_text_fee_cache[prev->GetBlockHash()] = fees;
+    return fees;
 }
 
 bool IsBuiltinCanaryScript(const CScript& script)
@@ -4261,11 +4389,12 @@ bool IsBlockMutated(const CBlock& block, bool check_witness_root)
     return false;
 }
 
-arith_uint256 CalculateClaimedHeadersWork(std::span<const CBlockHeader> headers)
+arith_uint256 CalculateClaimedHeadersWork(const CBlockIndex* start, std::span<const CBlockHeader> headers)
 {
     arith_uint256 total_work{0};
+    QuidWorkTracker tracker{start};
     for (const CBlockHeader& header : headers) {
-        total_work += GetBlockProof(header);
+        total_work += tracker.Add(header);
     }
     return total_work;
 }
@@ -4391,6 +4520,34 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     // failed).
     if (GetBlockWeight(block) > MAX_BLOCK_WEIGHT) {
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-weight", strprintf("%s : weight limit failed", __func__));
+    }
+
+    // Quidcoin block-3000 update.
+    const Consensus::Params& qparams{chainman.GetConsensus()};
+    if (nHeight < qparams.nQuidForkHeight) {
+        // Before: the old weight limit, and no Fast (ML-DSA) outputs yet.
+        if (GetBlockWeight(block) > QUID_OLD_MAX_BLOCK_WEIGHT) {
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-weight", strprintf("%s : weight limit failed", __func__));
+        }
+        for (const auto& tx : block.vtx) {
+            for (const CTxOut& out : tx->vout) {
+                if (IsMLDSAOutputScript(out.scriptPubKey)) {
+                    return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-mldsa-early", "Fast (ML-DSA) outputs start at the block-3000 update");
+                }
+            }
+        }
+    } else {
+        // From the update on: a true 2 MB block size, and at most 1 MB of text per transaction and per block.
+        if (::GetSerializeSize(TX_WITH_WITNESS(block)) > QUID_MAX_BLOCK_SIZE) {
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-length", "block larger than 2,000,000 bytes");
+        }
+        int64_t text{0};
+        for (const auto& tx : block.vtx) {
+            const int64_t t{QuidTextBytes(*tx)};
+            if (t > QUID_TEXT_MAX_BYTES) return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-text-size", "more than 1,000,000 bytes of text in one transaction");
+            text += t;
+        }
+        if (text > QUID_TEXT_MAX_BYTES) return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-text-size", "more than 1,000,000 bytes of text in one block");
     }
 
     return true;
@@ -6380,6 +6537,7 @@ ChainstateManager::ChainstateManager(const util::SignalInterrupt& interrupt, Opt
       m_blockman{interrupt, std::move(blockman_options)},
       m_validation_cache{m_options.script_execution_cache_bytes, m_options.signature_cache_bytes}
 {
+    g_quid_work_params = &GetConsensus(); // Quidcoin: dual-mining chain work needs the switch-over height
 }
 
 ChainstateManager::~ChainstateManager()

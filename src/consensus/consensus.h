@@ -12,7 +12,12 @@
 /** The maximum allowed size for a serialized block, in bytes (only for buffer size limits) */
 inline constexpr unsigned int MAX_BLOCK_SERIALIZED_SIZE{2'000'000};
 /** The maximum allowed weight for a block, see BIP 141 (network rule) */
-inline constexpr unsigned int MAX_BLOCK_WEIGHT{2'000'000};
+/** Quidcoin: before the block-3000 update a block may weigh at most QUID_OLD_MAX_BLOCK_WEIGHT (2,000,000).
+ *  From the update on, the limit is a true size of 2,000,000 bytes (QUID_MAX_BLOCK_SIZE, checked with the
+ *  block height); this weight limit is just the matching upper bound for context-free checks. */
+inline constexpr unsigned int MAX_BLOCK_WEIGHT{8'000'000};
+inline constexpr unsigned int QUID_OLD_MAX_BLOCK_WEIGHT{2'000'000};
+inline constexpr unsigned int QUID_MAX_BLOCK_SIZE{2'000'000};
 /** The maximum allowed number of signature check operations in a block (network rule) */
 inline constexpr int64_t MAX_BLOCK_SIGOPS_COST{40'000};
 /** Coinbase transaction outputs can only be spent after this number of new blocks (network rule) */

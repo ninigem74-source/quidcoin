@@ -157,6 +157,7 @@ FlatSigningProvider& FlatSigningProvider::Merge(FlatSigningProvider&& b)
     aggregate_pubkeys.merge(b.aggregate_pubkeys);
     pq_pubkeys.merge(b.pq_pubkeys);
     pq_seckeys.merge(b.pq_seckeys);
+    fast_programs.merge(b.fast_programs);
     // We shouldn't be merging 2 different sessions, just overwrite with b's sessions.
     if (!musig2_secnonces) musig2_secnonces = b.musig2_secnonces;
     return *this;

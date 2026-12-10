@@ -12,6 +12,7 @@
 #include <checkqueue.h>
 #include <coins.h>
 #include <consensus/amount.h>
+#include <consensus/quidtext.h>
 #include <cuckoocache.h>
 #include <deploymentstatus.h>
 #include <kernel/chain.h>
@@ -119,6 +120,21 @@ bool IsBuiltinCanaryScript(const CScript& script);
 CAmount QuidcoinCanaryTotal(Chainstate& chainstate) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 /** Value paid to the built-in canaries by these outputs. */
 CAmount CanaryOutputValue(const CTransaction& tx);
+/** Quidcoin block-3000 update: text (OP_RETURN data) rules.
+ *  Text = all OP_RETURN outputs of a (non-coinbase) transaction, counted as their full script size.
+ *  Fee: 1/3 of the block reward for each started 10,000 bytes, paid by the transaction and passed on to the
+ *  miner of the NEXT block (the block that includes it may not keep it). At most 1,000,000 bytes of text per
+ *  transaction and per block. */
+CAmount QuidBlockTextFees(const CBlock& block, int height, const Consensus::Params& params);
+/** True if pindex (or a block before it) spent the ML-DSA canary: from the next block on, Fast (ML-DSA)
+ *  coins may only move to Vault (SLH-DSA) addresses and no new Fast outputs may be made. */
+inline bool QuidMLDSABroken(const CBlockIndex* pindex) EXCLUSIVE_LOCKS_REQUIRED(cs_main) { return pindex && (pindex->nStatus & BLOCK_MLDSA_BROKEN); }
+/** The ML-DSA escape rule for one transaction (inputs must be in view). */
+bool QuidCheckMLDSABroken(const CTransaction& tx, const CCoinsViewCache& view, TxValidationState& state);
+bool QuidSpendsMLDSACanary(const CTransaction& tx, const CCoinsViewCache& view, const Consensus::Params& params);
+/** The output script whose spending switches on the ML-DSA escape rule (the C4 canary; a known key with -test=mldsacanary). */
+CScript QuidMLDSATriggerScript(const Consensus::Params& params);
+
 /** Extra scripts to treat as canaries (debug option -canaryaddress, for tests). Set at startup only. */
 extern std::vector<CScript> g_extra_canaries;
 
@@ -450,7 +466,7 @@ bool HasValidProofOfWork(std::span<const CBlockHeader> headers, const Consensus:
 bool IsBlockMutated(const CBlock& block, bool check_witness_root);
 
 /** Return the sum of the claimed work on a given set of headers. No verification of PoW is done. */
-arith_uint256 CalculateClaimedHeadersWork(std::span<const CBlockHeader> headers);
+arith_uint256 CalculateClaimedHeadersWork(const CBlockIndex* start, std::span<const CBlockHeader> headers);
 
 enum class VerifyDBResult {
     SUCCESS,
@@ -816,6 +832,9 @@ public:
     // Block (dis)connection on a given view:
     DisconnectResult DisconnectBlock(const CBlock& block, const CBlockIndex* pindex, CCoinsViewCache& view)
         EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
+    /** Quidcoin: text fees in block prev, which the miner of the block after it receives. */
+    CAmount QuidPrevTextFees(const CBlockIndex* prev) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+
     bool ConnectBlock(const CBlock& block, BlockValidationState& state, CBlockIndex* pindex,
                       CCoinsViewCache& view, bool fJustCheck = false) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 

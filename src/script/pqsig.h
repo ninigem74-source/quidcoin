@@ -39,4 +39,31 @@ CScript PQScriptForProgram(const uint256& program);
 /** True for the Quidcoin post-quantum output script OP_2 <32 bytes>. */
 bool IsPQOutputScript(const CScript& script);
 
+/**
+ * Quidcoin "Fast" addresses (from the block-3000 update): ML-DSA-65 (FIPS 204, security category 3),
+ * pure mode, context string "Quidcoin". Much smaller and faster than SLH-DSA ("Vault" addresses).
+ * Output: witness version 3, 32-byte program = SHA256("Quidcoin/mldsa-key" || pubkey); witness = [sig, pubkey].
+ * The signature signs the same BIP143 SIGHASH_ALL digest, with scriptCode = OP_3 <program>.
+ * The secret key Quidcoin stores is the 32-byte ML-DSA key generation seed.
+ */
+static constexpr size_t MLDSA_PUBKEY_SIZE{1952};
+static constexpr size_t MLDSA_SEED_SIZE{32};
+static constexpr size_t MLDSA_SIG_SIZE{3309};
+
+bool MLDSAVerify(std::span<const unsigned char> sig, const uint256& hash, std::span<const unsigned char> pubkey);
+bool MLDSAKeyGen(std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seed);
+/** Public key for a 32-byte seed. */
+bool MLDSAPubKeyFromSeed(std::span<const unsigned char> seed, std::vector<unsigned char>& pubkey);
+/** Deterministic seed from 32 secret bytes (HD wallet): first 32 bytes of HMAC-SHA512("Quidcoin/mldsa-hd", secret). */
+bool MLDSAKeyFromSecret(std::span<const unsigned char> secret, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seed);
+bool MLDSASign(std::span<const unsigned char> seed, const uint256& hash, std::vector<unsigned char>& sig);
+uint256 MLDSAKeyProgram(std::span<const unsigned char> pubkey);
+CScript MLDSAScriptForProgram(const uint256& program);
+/** True for the Quidcoin Fast (ML-DSA) output script OP_3 <32 bytes>. */
+bool IsMLDSAOutputScript(const CScript& script);
+/** The built-in ML-DSA canary (trap) public key: 1952 bytes made from SHA-512 of a public text, so nobody
+ *  has its secret key. Spending coins locked to it proves ML-DSA is broken (see validation). */
+std::vector<unsigned char> MLDSACanaryPubKey();
+CScript MLDSACanaryScript();
+
 #endif // BITCOIN_SCRIPT_PQSIG_H

@@ -246,7 +246,8 @@ struct FlatSigningProvider final : public SigningProvider
     std::map<CPubKey, std::vector<CPubKey>> aggregate_pubkeys; /** MuSig2 aggregate pubkeys */
     std::map<uint256, MuSig2SecNonce>* musig2_secnonces{nullptr};
     std::map<uint256, std::vector<unsigned char>> pq_pubkeys; /** Quidcoin: PQ output program -> SLH-DSA public key */
-    std::map<uint256, std::vector<unsigned char>> pq_seckeys; /** Quidcoin: PQ output program -> SLH-DSA secret key */
+    std::map<uint256, std::vector<unsigned char>> pq_seckeys; /** Quidcoin: PQ output program -> SLH-DSA secret key (128 bytes) or ML-DSA seed (32 bytes) */
+    std::set<uint256> fast_programs; /** Quidcoin: programs of Fast (ML-DSA, witness v3) outputs made by mq() */
 
     bool GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const override;
     bool GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const override;

@@ -81,6 +81,7 @@ enum BlockStatus : uint32_t {
 
     BLOCK_OPT_WITNESS        =   128, //!< block data in blk*.dat was received with a witness-enforcing client
 
+    BLOCK_MLDSA_BROKEN       =   512, //!< Quidcoin: this block or one before it spent the ML-DSA canary (ML-DSA is broken)
     BLOCK_STATUS_RESERVED    =   256, //!< Unused flag that was previously set on assumeutxo snapshot blocks and their
                                       //!< ancestors before they were validated, and unset when they were validated.
 };
@@ -301,11 +302,35 @@ protected:
 /** Compute how much work an nBits value corresponds to. */
 arith_uint256 GetBitsProof(uint32_t bits);
 
-/** Compute how much work a block index entry corresponds to. */
-inline arith_uint256 GetBlockProof(const CBlockIndex& block) { return GetBitsProof(block.nBits); }
+/** Quidcoin: consensus parameters used by GetBlockProof (set when a ChainstateManager is made).
+ *  Null = plain Bitcoin work (only in unit tests that build block indexes by hand). */
+extern const Consensus::Params* g_quid_work_params;
 
-/** Compute how much work a block header corresponds to. */
-inline arith_uint256 GetBlockProof(const CBlockHeader& header) { return GetBitsProof(header.nBits); }
+/** Integer square root (rounded down). */
+arith_uint256 ArithSqrt(const arith_uint256& n);
+
+/** Compute how much work a block index entry corresponds to.
+ *  Quidcoin: from the switch-over height on (dual mining), a block counts as the geometric mean
+ *  of the work of both algorithms: sqrt(work of this block) * sqrt(work of the latest block of the
+ *  other algorithm before it). A chain only gets more work by being strong on both sides. */
+arith_uint256 GetBlockProof(const CBlockIndex& block);
+
+/** Work of a header that would come right after prev (same rule as above). */
+arith_uint256 GetBlockProof(const CBlockHeader& header, const CBlockIndex* prev);
+
+/** Quidcoin geometric-mean work tracker for a run of headers without block index entries
+ *  (headers sync, anti-DoS checks). Start it from the block index entry the headers build on. */
+class QuidWorkTracker
+{
+public:
+    explicit QuidWorkTracker(const CBlockIndex* start);
+    /** Work of the next header (at height start + number of headers added so before + 1). */
+    arith_uint256 Add(const CBlockHeader& header);
+private:
+    int m_height{-1};
+    uint32_t m_last_bits[2]{0, 0};
+    int m_last_height[2]{-1, -1};
+};
 
 /** Return the time it would take to redo the work difference between from and to, assuming the current hashrate corresponds to the difficulty at tip, in seconds. */
 int64_t GetBlockProofEquivalentTime(const CBlockIndex& to, const CBlockIndex& from, const CBlockIndex& tip, const Consensus::Params&);

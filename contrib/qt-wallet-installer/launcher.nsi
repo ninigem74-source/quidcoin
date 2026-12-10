@@ -28,5 +28,5 @@ Section
   conf_ok:
   System::Call 'kernel32::GetCurrentProcessId() i .r2'
   ExecShell "" "$EXEDIR\tor\tor.exe" '--defaults-torrc "$EXEDIR\tor\empty-torrc" -f "$EXEDIR\tor\empty-torrc" --SocksPort 9360 --DataDirectory "$1\tor-data" --GeoIPFile "$EXEDIR\tor\geoip" --GeoIPv6File "$EXEDIR\tor\geoip6" --__OwningControllerProcess $2' SW_HIDE
-  ExecWait '"$EXEDIR\quidcoin-qt.exe" -datadir="$1"'
+  ExecWait '"$EXEDIR\quidcoin-qt.exe" -datadir="$1" -txindex=1'
 SectionEnd

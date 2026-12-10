@@ -249,6 +249,10 @@ private:
      * memory bound on m_header_commitments. */
     uint64_t m_max_commitments{0};
 
+    /** Quidcoin: geometric-mean work of the presync / redownload header runs. */
+    QuidWorkTracker m_presync_work;
+    QuidWorkTracker m_redownload_work;
+
     /** Store the latest header received while in PRESYNC (initialized to m_chain_start) */
     CBlockHeader m_last_header_received;
 

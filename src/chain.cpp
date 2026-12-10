@@ -4,6 +4,9 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <chain.h>
+
+#include <consensus/params.h>
+#include <consensus/powalgo.h>
 #include <tinyformat.h>
 #include <util/check.h>
 
@@ -130,6 +133,103 @@ arith_uint256 GetBitsProof(uint32_t bits)
     // as bnTarget+1, it is equal to ((2**256 - bnTarget - 1) / (bnTarget+1)) + 1,
     // or ~bnTarget / (bnTarget+1) + 1.
     return (~bnTarget / (bnTarget + 1)) + 1;
+}
+
+const Consensus::Params* g_quid_work_params{nullptr};
+
+arith_uint256 ArithSqrt(const arith_uint256& n)
+{
+    // Bit-by-bit integer square root.
+    arith_uint256 x{n}, result{0};
+    arith_uint256 bit{1};
+    bit <<= 254;
+    while (bit > x) bit >>= 2;
+    while (bit != 0) {
+        if (x >= result + bit) {
+            x -= result + bit;
+            result = (result >> 1) + bit;
+        } else {
+            result >>= 1;
+        }
+        bit >>= 2;
+    }
+    return result;
+}
+
+namespace {
+//! How far back to look for the other algorithm's latest block.
+constexpr int QUID_WORK_LOOKBACK{10'000};
+
+uint32_t DefaultAlgoBits(PowAlgo algo, const Consensus::Params& params)
+{
+    return algo == PowAlgo::SHA256D ? params.nShaStartBits : UintToArith256(params.powLimit).GetCompact();
+}
+
+arith_uint256 GeometricProof(uint32_t own_bits, uint32_t other_bits)
+{
+    return ArithSqrt(GetBitsProof(own_bits)) * ArithSqrt(GetBitsProof(other_bits));
+}
+
+//! nBits of the latest block of `algo` at or before `from` (within the lookback), or the default.
+uint32_t LatestAlgoBits(const CBlockIndex* from, PowAlgo algo, const Consensus::Params& params)
+{
+    for (int steps = 0; from && steps < QUID_WORK_LOOKBACK; ++steps, from = from->pprev) {
+        if (algo == PowAlgo::SHA256D && from->nHeight < params.nQuidForkHeight) break; // no SHA-256d before the switch-over
+        if (GetPowAlgo(from->nVersion, from->nHeight, params) == algo) return from->nBits;
+    }
+    return DefaultAlgoBits(algo, params);
+}
+} // namespace
+
+arith_uint256 GetBlockProof(const CBlockIndex& block)
+{
+    const Consensus::Params* params{g_quid_work_params};
+    if (!params || block.nHeight < params->nQuidForkHeight) return GetBitsProof(block.nBits);
+    const PowAlgo algo{GetPowAlgo(block.nVersion, block.nHeight, *params)};
+    const PowAlgo other{algo == PowAlgo::SHA256D ? PowAlgo::RANDOMX : PowAlgo::SHA256D};
+    return GeometricProof(block.nBits, LatestAlgoBits(block.pprev, other, *params));
+}
+
+arith_uint256 GetBlockProof(const CBlockHeader& header, const CBlockIndex* prev)
+{
+    QuidWorkTracker t{prev};
+    return t.Add(header);
+}
+
+QuidWorkTracker::QuidWorkTracker(const CBlockIndex* start)
+{
+    const Consensus::Params* params{g_quid_work_params};
+    m_height = start ? start->nHeight : -1;
+    if (!params || !start) return;
+    for (int a = 0; a < 2; ++a) {
+        const PowAlgo algo{PowAlgo(a)};
+        const CBlockIndex* p{start};
+        for (int steps = 0; p && steps < QUID_WORK_LOOKBACK; ++steps, p = p->pprev) {
+            if (algo == PowAlgo::SHA256D && p->nHeight < params->nQuidForkHeight) break;
+            if (GetPowAlgo(p->nVersion, p->nHeight, *params) == algo) {
+                m_last_bits[a] = p->nBits;
+                m_last_height[a] = p->nHeight;
+                break;
+            }
+        }
+    }
+}
+
+arith_uint256 QuidWorkTracker::Add(const CBlockHeader& header)
+{
+    const Consensus::Params* params{g_quid_work_params};
+    const int height{++m_height};
+    if (!params || height < params->nQuidForkHeight) return GetBitsProof(header.nBits);
+    const PowAlgo algo{GetPowAlgo(header.nVersion, height, *params)};
+    const int o{algo == PowAlgo::SHA256D ? 0 : 1};
+    // Same lookback rule as LatestAlgoBits: the other algorithm's latest block counts only if it is
+    // at most QUID_WORK_LOOKBACK blocks before this one.
+    const bool have_other{m_last_height[o] >= 0 && height - m_last_height[o] <= QUID_WORK_LOOKBACK &&
+                          !(PowAlgo(o) == PowAlgo::SHA256D && m_last_height[o] < params->nQuidForkHeight)};
+    const uint32_t other_bits{have_other ? m_last_bits[o] : DefaultAlgoBits(PowAlgo(o), *params)};
+    m_last_bits[int(algo)] = header.nBits;
+    m_last_height[int(algo)] = height;
+    return GeometricProof(header.nBits, other_bits);
 }
 
 int64_t GetBlockProofEquivalentTime(const CBlockIndex& to, const CBlockIndex& from, const CBlockIndex& tip, const Consensus::Params& params)

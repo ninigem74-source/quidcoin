@@ -11,6 +11,7 @@
 #include <support/cleanse.h>
 
 #include <slh_dsa.h>
+#include <mldsa_native.h>
 
 #include <algorithm>
 #include <string_view>
@@ -69,3 +70,50 @@ bool PQSign(std::span<const unsigned char> seckey, const uint256& hash, std::vec
     return PQVerify(sig, hash, seckey.subspan(64, 64));
 }
 
+
+bool MLDSAPubKeyFromSeed(std::span<const unsigned char> seed, std::vector<unsigned char>& pubkey)
+{
+    if (seed.size() != MLDSA_SEED_SIZE) return false;
+    std::vector<unsigned char> sk(MLDSA_SECRETKEYBYTES(65));
+    pubkey.assign(MLDSA_PUBKEY_SIZE, 0);
+    const int r = quid_mldsa_keypair_internal(pubkey.data(), sk.data(), seed.data());
+    memory_cleanse(sk.data(), sk.size());
+    return r == 0;
+}
+
+bool MLDSAKeyGen(std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seed)
+{
+    seed.assign(MLDSA_SEED_SIZE, 0);
+    GetStrongRandBytes(seed);
+    return MLDSAPubKeyFromSeed(seed, pubkey);
+}
+
+bool MLDSAKeyFromSecret(std::span<const unsigned char> secret, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seed)
+{
+    if (secret.size() != 32) return false;
+    static constexpr std::string_view TAG{"Quidcoin/mldsa-hd"};
+    unsigned char buf[64];
+    CHMAC_SHA512(reinterpret_cast<const unsigned char*>(TAG.data()), TAG.size()).Write(secret.data(), secret.size()).Finalize(buf);
+    seed.assign(buf, buf + MLDSA_SEED_SIZE);
+    memory_cleanse(buf, sizeof(buf));
+    return MLDSAPubKeyFromSeed(seed, pubkey);
+}
+
+bool MLDSASign(std::span<const unsigned char> seed, const uint256& hash, std::vector<unsigned char>& sig)
+{
+    if (seed.size() != MLDSA_SEED_SIZE) return false;
+    std::vector<unsigned char> sk(MLDSA_SECRETKEYBYTES(65));
+    std::vector<unsigned char> pk(MLDSA_PUBKEY_SIZE);
+    if (quid_mldsa_keypair_internal(pk.data(), sk.data(), seed.data()) != 0) return false;
+    // FIPS 204 pure ML-DSA: the message is prefixed with 0x00 || len(ctx) || ctx.
+    std::vector<unsigned char> pre{0x00, static_cast<unsigned char>(PQ_CONTEXT.size())};
+    pre.insert(pre.end(), PQ_CONTEXT.begin(), PQ_CONTEXT.end());
+    unsigned char rnd[32]; // hedged signing: fresh randomness
+    GetStrongRandBytes(rnd);
+    sig.assign(MLDSA_SIG_SIZE, 0);
+    const int r = quid_mldsa_signature_internal(sig.data(), hash.begin(), hash.size(), pre.data(), pre.size(), rnd, sk.data(), /*externalmu=*/0);
+    memory_cleanse(rnd, sizeof(rnd));
+    memory_cleanse(sk.data(), sk.size());
+    if (r != 0) return false;
+    return MLDSAVerify(sig, hash, pk); // check our own signature before handing it out
+}

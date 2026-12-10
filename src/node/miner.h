@@ -66,6 +66,9 @@ private:
     // Information on the current status of the block
     uint64_t nBlockWeight;
     uint64_t nBlockTx;
+    int64_t m_block_bytes{0};    //!< Quidcoin: serialized size of the transactions already in this block
+    int64_t m_text_bytes{0};     //!< Quidcoin: text (OP_RETURN) bytes already in this block
+    CAmount m_text_fees{0};      //!< Quidcoin: text fees in this block (they go to the next block's miner)
     CAmount m_canary_in_block{0}; //!< Quidcoin: value paid to the canaries by transactions already in this block
     uint64_t nBlockSigOpsCost;
     CAmount nFees;

@@ -165,6 +165,8 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "decoderawtransaction", 1, "iswitness" },
     { "signrawtransactionwithkey", 1, "privkeys" },
     { "pqcreatemultisig", 0, "pubkeys" },
+    { "sweepkeyfile", 2, "feerate" },
+    { "sweepkeyfile", 3, "dryrun" },
     { "pqsignrawtransaction", 1, "privkeys" },
     { "pqsignrawtransaction", 2, "multisig_pubkeys" },
     { "signrawtransactionwithkey", 2, "prevtxs" },

@@ -59,6 +59,9 @@ CAmount GetDustThreshold(const CTxOut& txout, const CFeeRate& dustRelayFeeIn)
         // 64-byte public key in the witness (counted at 1/4), so dust is far higher than in Bitcoin:
         // about 7,550 vbytes x 3 sat/vB = ~22,600 base units (0.000226 QDC).
         nSize += (32 + 4 + 1 + 4) + (PQ_SIG_SIZE + PQ_PUBKEY_SIZE + 3) / WITNESS_SCALE_FACTOR;
+    } else if (IsMLDSAOutputScript(txout.scriptPubKey)) {
+        // Quidcoin Fast output: ~3.3 KB ML-DSA signature + 1,952-byte public key in the witness.
+        nSize += (32 + 4 + 1 + 4) + (MLDSA_SIG_SIZE + MLDSA_PUBKEY_SIZE + 6) / WITNESS_SCALE_FACTOR;
     } else if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram)) {
         // sum the sizes of the parts of a transaction input
         // with 75% segwit discount applied to the script size.
@@ -238,7 +241,7 @@ TxValidationState ValidateInputsStandardness(const CTransaction& tx, const CCoin
         if (whichType == TxoutType::NONSTANDARD) {
             state.Invalid(TxValidationResult::TX_INPUTS_NOT_STANDARD, "bad-txns-nonstandard-inputs", strprintf("input %u script unknown", i));
             return state;
-        } else if (whichType == TxoutType::WITNESS_UNKNOWN && !IsPQOutputScript(prev.scriptPubKey)) {
+        } else if (whichType == TxoutType::WITNESS_UNKNOWN && !IsPQOutputScript(prev.scriptPubKey) && !IsMLDSAOutputScript(prev.scriptPubKey)) {
             // WITNESS_UNKNOWN failures are typically also caught with a policy
             // flag in the script interpreter, but it can be helpful to catch
             // this type of NONSTANDARD transaction earlier in transaction

@@ -5,6 +5,8 @@
 
 #include <wallet/wallet.h>
 
+#include <chainparams.h>
+
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 
 #include <addresstype.h>
@@ -2643,6 +2645,25 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
 util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, const std::string& label)
 {
     LOCK(cs_wallet);
+    if (type == OutputType::BECH32) {
+        // Quidcoin Fast addresses: only usable from the block-3000 update on.
+        const int fork{Params().GetConsensus().nQuidForkHeight};
+        if (GetLastBlockHeight() + 1 < fork - 10) {
+            return util::Error{strprintf(_("Fast addresses can receive coins from block %d on. Use a Vault address until then."), fork)};
+        }
+        if (!GetScriptPubKeyMan(type, /*internal=*/false)) {
+            // Wallets made before the update: add the Fast descriptors from the same HD key.
+            if (IsLocked()) return util::Error{_("Unlock the wallet once so it can add Fast addresses.")};
+            HDPubKeyMap active{GetHDPubKeys(HDKeyFilter::Active)};
+            if (active.size() != 1) return util::Error{_("Cannot add Fast addresses to this wallet.")};
+            const CExtPubKey xpub{active.begin()->first};
+            std::optional<CKey> key{GetKey(xpub.pubkey.GetID())};
+            if (!key) return util::Error{_("Cannot add Fast addresses to this wallet (no private key).")};
+            CExtKey hd(xpub, *key);
+            WalletBatch batch{GetDatabase()};
+            for (bool internal : {false, true}) SetupDescriptorScriptPubKeyMan(batch, hd, OutputType::BECH32, internal);
+        }
+    }
     auto spk_man = GetScriptPubKeyMan(type, /*internal=*/false);
     if (!spk_man) {
         return util::Error{strprintf(_("Error: No %s addresses available."), FormatOutputType(type))};
@@ -3655,7 +3676,8 @@ void CWallet::SetupDescriptorScriptPubKeyMans(WalletBatch& batch, const CExtKey&
     AssertLockHeld(cs_wallet);
     for (bool internal : {false, true}) {
         for (OutputType t : OUTPUT_TYPES) {
-            if (t != OutputType::BECH32M) continue; // Quidcoin: only post-quantum pq() outputs can be spent
+            // Quidcoin: Vault pq() (SLH-DSA) and Fast mq() (ML-DSA) addresses only.
+            if (t != OutputType::BECH32M && t != OutputType::BECH32) continue;
             SetupDescriptorScriptPubKeyMan(batch, master_key, t, internal);
         }
     }

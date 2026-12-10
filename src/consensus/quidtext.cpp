@@ -1,0 +1,44 @@
+// Copyright (c) 2026 The Quidcoin developers
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
+#include <consensus/quidtext.h>
+
+#include <primitives/transaction.h>
+#include <script/script.h>
+
+CAmount QuidBlockSubsidy(int nHeight, const Consensus::Params& consensusParams)
+{
+    // Quidcoin emission: start at 37,000,000 / 1,750,000 QDC per block, then every
+    // nSubsidyHalvingInterval blocks multiply by 2/3 (integer maths, rounding down).
+    // Each era releases one third of what is left; the total stays just under 111,000,000 QDC.
+    // Slow start (anti-instamine): blocks 0..S-1 pay full * height / S, and the era
+    // boundaries move S/2 blocks later, so the coins not paid at the start are paid
+    // at the end of the first era instead (the total changes by less than one block reward).
+    const CAmount full = 37'000'000 * COIN / 1'750'000;
+    const int ss = consensusParams.nSlowStartBlocks;
+    if (nHeight < ss) return full * nHeight / ss;
+    const int eras = (nHeight - ss / 2) / consensusParams.nSubsidyHalvingInterval;
+    CAmount nSubsidy = full;
+    for (int i = 0; i < eras && nSubsidy > 0; ++i) {
+        nSubsidy = nSubsidy * 2 / 3;
+    }
+    return nSubsidy;
+}
+
+int64_t QuidTextBytes(const CTransaction& tx)
+{
+    if (tx.IsCoinBase()) return 0;
+    int64_t n{0};
+    for (const CTxOut& out : tx.vout) {
+        if (!out.scriptPubKey.empty() && out.scriptPubKey[0] == OP_RETURN) n += out.scriptPubKey.size();
+    }
+    return n;
+}
+
+CAmount QuidTextFee(int64_t text_bytes, int height, const Consensus::Params& params)
+{
+    if (height < params.nQuidForkHeight || text_bytes <= 0) return 0;
+    const int64_t units{(text_bytes + QUID_TEXT_FEE_UNIT_BYTES - 1) / QUID_TEXT_FEE_UNIT_BYTES};
+    return units * (QuidBlockSubsidy(height, params) / 3);
+}

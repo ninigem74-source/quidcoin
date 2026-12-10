@@ -1057,6 +1057,8 @@ public:
         output_scripts = MakeScripts(pubkeys, std::span{subscripts}, out);
         // Quidcoin pq(): the output script comes from the SLH-DSA key made in ExpandExtra.
         for (const auto& [prog, pub] : extra.pq_pubkeys) output_scripts.push_back(PQScriptForProgram(prog));
+        // Quidcoin mq(): Fast (ML-DSA) output from the program made in ExpandExtra.
+        for (const auto& prog : extra.fast_programs) output_scripts.push_back(MLDSAScriptForProgram(prog));
         out.Merge(std::move(extra));
         return true;
     }
@@ -1417,6 +1419,104 @@ public:
     {
         return std::make_unique<PQDescriptor>(m_pubkey_args.at(0)->Clone());
     }
+};
+
+/** Quidcoin: mq(KEY): a Fast (ML-DSA-65) single-key output whose key pair is made from the secret of
+ *  KEY (HD-derivable like pq()): seed = first 32 bytes of HMAC-SHA512("Quidcoin/mldsa-hd", secret).
+ *  The 32-byte output program is cached (in the chain code of a cache record at FAST_CACHE_POS) so a
+ *  locked wallet still sees its addresses. Valid on the chain from the block-3000 update on. */
+static constexpr uint32_t FAST_CACHE_POS{0x51460000}; // "QF"
+class MQDescriptor final : public DescriptorImpl
+{
+    bool GetSecretKey(int pos, const SigningProvider& arg, CKey& key) const
+    {
+        FlatSigningProvider tmp;
+        m_pubkey_args[0]->GetPrivKey(pos, arg, tmp);
+        if (tmp.keys.size() != 1) return false;
+        key = tmp.keys.begin()->second;
+        return true;
+    }
+    static bool Derive(const CKey& key, std::vector<unsigned char>& pub, std::vector<unsigned char>& seed)
+    {
+        return key.IsValid() && MLDSAKeyFromSecret(std::span<const unsigned char>{UCharCast(key.data()), key.size()}, pub, seed);
+    }
+protected:
+    bool ExpandExtra(int pos, const SigningProvider& arg, const DescriptorCache* read_cache, DescriptorCache* write_cache, const std::vector<CPubKey>& pubkeys, FlatSigningProvider& out) const override
+    {
+        const uint32_t der = IsRange() ? (uint32_t)pos : 0;
+        uint256 prog;
+        CExtPubKey cached;
+        if (read_cache) {
+            if (!read_cache->GetCachedDerivedExtPubKey(FAST_CACHE_POS, der, cached)) return false;
+            std::copy(cached.chaincode.begin(), cached.chaincode.end(), prog.begin());
+        } else {
+            CKey key;
+            std::vector<unsigned char> pub, seed;
+            if (!GetSecretKey(pos, arg, key) || key.GetPubKey() != pubkeys[0] || !Derive(key, pub, seed)) return false;
+            memory_cleanse(seed.data(), seed.size());
+            prog = MLDSAKeyProgram(pub);
+            if (write_cache) {
+                CExtPubKey x;
+                x.nDepth = 0; x.nChild = 0;
+                std::fill(std::begin(x.fingerprint), std::end(x.fingerprint), 0);
+                std::copy(prog.begin(), prog.end(), x.chaincode.begin());
+                x.pubkey = pubkeys[0];
+                write_cache->CacheDerivedExtPubKey(FAST_CACHE_POS, der, x);
+            }
+        }
+        out.fast_programs.insert(prog);
+        return true;
+    }
+    void ExpandPrivateExtra(int pos, const SigningProvider& arg, FlatSigningProvider& out) const override
+    {
+        CKey key;
+        std::vector<unsigned char> pub, seed;
+        if (!GetSecretKey(pos, arg, key) || !Derive(key, pub, seed)) return;
+        const uint256 prog{MLDSAKeyProgram(pub)};
+        out.fast_programs.insert(prog);
+        out.pq_seckeys[prog] = seed;
+        memory_cleanse(seed.data(), seed.size());
+    }
+    std::vector<CScript> MakeScripts(const std::vector<CPubKey>&, std::span<const CScript>, FlatSigningProvider&) const override
+    {
+        return {}; // the script is added by ExpandHelper from the program made in ExpandExtra
+    }
+public:
+    MQDescriptor(std::unique_ptr<PubkeyProvider> prov) : DescriptorImpl(Vector(std::move(prov)), "mq") {}
+    std::optional<OutputType> GetOutputType() const override { return OutputType::BECH32; }
+    bool IsSingleType() const final { return true; }
+    std::optional<int64_t> ScriptSize() const override { return 1 + 1 + 32; }
+    std::optional<int64_t> MaxSatSize(bool) const override { return 1 + 3 + MLDSA_SIG_SIZE + 3 + MLDSA_PUBKEY_SIZE; }
+    std::optional<int64_t> MaxSatisfactionWeight(bool use_max_sig) const override { return MaxSatSize(use_max_sig); }
+    std::optional<int64_t> MaxSatisfactionElems() const override { return 2; }
+    std::unique_ptr<DescriptorImpl> Clone() const override
+    {
+        return std::make_unique<MQDescriptor>(m_pubkey_args.at(0)->Clone());
+    }
+};
+
+/** Quidcoin: mqp(HEX): a Fast (ML-DSA) output given by its 32-byte program (witness v3). */
+class MQPDescriptor final : public DescriptorImpl
+{
+    const uint256 m_prog;
+protected:
+    std::string ToStringExtra() const override { return HexStr(m_prog); }
+    std::vector<CScript> MakeScripts(const std::vector<CPubKey>&, std::span<const CScript>, FlatSigningProvider& out) const override
+    {
+        out.fast_programs.insert(m_prog);
+        return Vector(MLDSAScriptForProgram(m_prog));
+    }
+public:
+    MQPDescriptor(const uint256& prog) : DescriptorImpl({}, "mqp"), m_prog(prog) {}
+    bool IsSolvable() const final { return true; }
+    std::optional<OutputType> GetOutputType() const override { return OutputType::BECH32; }
+    bool IsSingleType() const final { return true; }
+    bool ToPrivateString(const SigningProvider& arg, std::string& out) const final { return false; }
+    std::optional<int64_t> ScriptSize() const override { return 1 + 1 + 32; }
+    std::optional<int64_t> MaxSatSize(bool) const override { return 1 + 3 + MLDSA_SIG_SIZE + 3 + MLDSA_PUBKEY_SIZE; }
+    std::optional<int64_t> MaxSatisfactionWeight(bool use_max_sig) const override { return MaxSatSize(use_max_sig); }
+    std::optional<int64_t> MaxSatisfactionElems() const override { return 2; }
+    std::unique_ptr<DescriptorImpl> Clone() const override { return std::make_unique<MQPDescriptor>(m_prog); }
 };
 
 /** Quidcoin: pqk(HEX): a post-quantum single-key output for a fixed 64-byte SLH-DSA public key. */
@@ -2837,6 +2937,30 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         error = "Can only have pq() at top level";
         return {};
     }
+    if (ctx == ParseScriptContext::TOP && Func("mq", expr)) {
+        auto pubkeys = ParsePubkey(key_exp_index, expr, ParseScriptContext::P2WPKH, out, error);
+        if (pubkeys.empty()) {
+            error = strprintf("mq(): %s", error);
+            return {};
+        }
+        for (auto& pubkey : pubkeys) {
+            ret.emplace_back(std::make_unique<MQDescriptor>(std::move(pubkey)));
+        }
+        return ret;
+    } else if (Func("mq", expr)) {
+        error = "Can only have mq() at top level";
+        return {};
+    }
+    if (ctx == ParseScriptContext::TOP && Func("mqp", expr)) {
+        std::string str(expr.begin(), expr.end());
+        if (!IsHex(str) || str.size() != 64) {
+            error = "mqp(): expected a 32-byte program in hex";
+            return {};
+        }
+        const std::vector<unsigned char> b{ParseHex(str)};
+        ret.emplace_back(std::make_unique<MQPDescriptor>(uint256{std::span<const unsigned char>{b}}));
+        return ret;
+    }
     if (ctx == ParseScriptContext::TOP && Func("pqk", expr)) {
         std::string str(expr.begin(), expr.end());
         if (!IsHex(str) || str.size() != 2 * PQ_PUBKEY_SIZE) {
@@ -2974,6 +3098,10 @@ std::unique_ptr<DescriptorImpl> InferScript(const CScript& script, ParseScriptCo
         if (ret) return ret;
     }
 
+    if (ctx == ParseScriptContext::TOP && IsMLDSAOutputScript(script)) {
+        // Fast (ML-DSA) output: its spend size is fixed, so it is always "solvable" for size estimates.
+        return std::make_unique<MQPDescriptor>(uint256{std::span<const unsigned char>{script.data() + 2, 32}});
+    }
     if (ctx == ParseScriptContext::TOP && IsPQOutputScript(script)) {
         const uint256 prog{std::span<const unsigned char>{script.data() + 2, 32}};
         std::vector<unsigned char> pqpub;

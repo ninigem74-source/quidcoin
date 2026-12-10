@@ -28,8 +28,10 @@ std::optional<OutputType> ParseOutputType(std::string_view type)
         return OutputType::P2SH_SEGWIT;
     } else if (type == OUTPUT_TYPE_STRING_BECH32) {
         return OutputType::BECH32;
-    } else if (type == OUTPUT_TYPE_STRING_BECH32M) {
+    } else if (type == OUTPUT_TYPE_STRING_BECH32M || type == "vault") {
         return OutputType::BECH32M;
+    } else if (type == "fast") {
+        return OutputType::BECH32; // Quidcoin: Fast (ML-DSA) addresses
     }
     return std::nullopt;
 }
