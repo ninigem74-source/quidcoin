@@ -27,6 +27,9 @@ static constexpr size_t PQ_SECKEY_SIZE{128};
 static constexpr size_t PQ_SIG_SIZE{29792};
 
 bool PQKeyGen(std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seckey);
+/** Deterministic key pair from 32 secret bytes (used by the HD wallet: the secret is a BIP32-derived private key).
+ *  SK.seed || SK.prf || PK.seed = HMAC-SHA512("Quidcoin/pq-hd", 0x00 || secret) || first 32 bytes of HMAC-SHA512("Quidcoin/pq-hd", 0x01 || secret). */
+bool PQKeyFromSecret(std::span<const unsigned char> secret, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seckey);
 bool PQSign(std::span<const unsigned char> seckey, const uint256& hash, std::vector<unsigned char>& sig);
 bool PQVerify(std::span<const unsigned char> sig, const uint256& hash, std::span<const unsigned char> pubkey);
 

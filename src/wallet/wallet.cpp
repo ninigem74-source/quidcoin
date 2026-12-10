@@ -2300,6 +2300,9 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         return *change_type;
     }
 
+    // Quidcoin: change always goes to a post-quantum pq() address when the wallet has one.
+    if (GetScriptPubKeyMan(OutputType::BECH32M, /*internal=*/true)) return OutputType::BECH32M;
+
     // if m_default_address_type is legacy, use legacy address as change.
     if (m_default_address_type == OutputType::LEGACY) {
         return OutputType::LEGACY;
@@ -3652,6 +3655,7 @@ void CWallet::SetupDescriptorScriptPubKeyMans(WalletBatch& batch, const CExtKey&
     AssertLockHeld(cs_wallet);
     for (bool internal : {false, true}) {
         for (OutputType t : OUTPUT_TYPES) {
+            if (t != OutputType::BECH32M) continue; // Quidcoin: only post-quantum pq() outputs can be spent
             SetupDescriptorScriptPubKeyMan(batch, master_key, t, internal);
         }
     }

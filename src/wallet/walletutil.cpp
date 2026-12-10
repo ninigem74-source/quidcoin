@@ -56,7 +56,8 @@ WalletDescriptor GenerateWalletDescriptor(const CExtPubKey& master_key, const Ou
         break;
     }
     case OutputType::BECH32M: {
-        desc_prefix = "tr(" + xpub + "/86h";
+        // Quidcoin: the only spendable output kind is post-quantum (SLH-DSA), so "bech32m" means pq().
+        desc_prefix = "pq(" + xpub + "/86h";
         break;
     }
     case OutputType::UNKNOWN: {

@@ -1,0 +1,28 @@
+Quidcoin Wallet for Windows
+Under development. Built with AI assistance. No guarantees.
+
+Start: double-click "Quidcoin Wallet" on the desktop or in the Start menu.
+It starts its own Tor, then the wallet window. The first start downloads the
+whole chain over Tor, which can take a while.
+
+First time: click "Create a new wallet". Tick "Encrypt Wallet" and choose a
+passphrase you will not forget. Then File > Backup Wallet... and keep the
+backup file somewhere safe (USB stick). Nobody can recover lost keys.
+
+Receive: Receive tab > "Create new receiving address". Addresses start with qd1z.
+Send: Send tab. Only qd1z addresses work. Each coin you spend adds a ~30 KB
+quantum-safe signature, so the fee is about 0.00015 QDC per coin spent.
+New coins you mine can only be spent after 500 blocks (about 42 hours).
+
+Where things are:
+  Program:  %LOCALAPPDATA%\Programs\Quidcoin Wallet
+  Wallets, chain, settings:  %APPDATA%\Quidcoin-Wallet  (quidcoin.conf is here)
+Uninstalling removes the program only. Your wallets stay.
+
+Windows may say "Windows protected your PC" because the file is not signed by
+a company. Click "More info", then "Run anyway", only if you got the file
+from the official Quidcoin GitHub page and its SHA256 matches.
+
+Network: Tor only (port 9360 on this computer). It starts from two known
+onion nodes and learns every other Quidcoin node from them.
+Licences: see the licences folder. Tor is from torproject.org (version 16.0.4 bundle).

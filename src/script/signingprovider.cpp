@@ -155,6 +155,8 @@ FlatSigningProvider& FlatSigningProvider::Merge(FlatSigningProvider&& b)
     origins.merge(b.origins);
     tr_trees.merge(b.tr_trees);
     aggregate_pubkeys.merge(b.aggregate_pubkeys);
+    pq_pubkeys.merge(b.pq_pubkeys);
+    pq_seckeys.merge(b.pq_seckeys);
     // We shouldn't be merging 2 different sessions, just overwrite with b's sessions.
     if (!musig2_secnonces) musig2_secnonces = b.musig2_secnonces;
     return *this;
@@ -648,4 +650,43 @@ std::vector<std::tuple<uint8_t, uint8_t, std::vector<unsigned char>>> TaprootBui
         }
     }
     return tuples;
+}
+
+// Quidcoin post-quantum keys
+bool HidingSigningProvider::GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const
+{
+    return m_provider->GetPQPubKey(program, pubkey);
+}
+bool HidingSigningProvider::GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const
+{
+    if (m_hide_secret) return false;
+    return m_provider->GetPQSecKey(program, seckey);
+}
+bool FlatSigningProvider::GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const
+{
+    auto it = pq_pubkeys.find(program);
+    if (it == pq_pubkeys.end()) return false;
+    pubkey = it->second;
+    return true;
+}
+bool FlatSigningProvider::GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const
+{
+    auto it = pq_seckeys.find(program);
+    if (it == pq_seckeys.end()) return false;
+    seckey = it->second;
+    return true;
+}
+bool MultiSigningProvider::GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const
+{
+    for (const auto& provider : m_providers) {
+        if (provider->GetPQPubKey(program, pubkey)) return true;
+    }
+    return false;
+}
+bool MultiSigningProvider::GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const
+{
+    for (const auto& provider : m_providers) {
+        if (provider->GetPQSecKey(program, seckey)) return true;
+    }
+    return false;
 }

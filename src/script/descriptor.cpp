@@ -19,10 +19,12 @@
 #include <script/keyorigin.h>
 #include <script/miniscript.h>
 #include <script/parsing.h>
+#include <script/pqsig.h>
 #include <script/script.h>
 #include <script/signingprovider.h>
 #include <script/solver.h>
 #include <serialize.h>
+#include <support/cleanse.h>
 #include <tinyformat.h>
 #include <uint256.h>
 #include <util/bip32.h>
@@ -883,6 +885,11 @@ protected:
      */
     virtual std::vector<CScript> MakeScripts(const std::vector<CPubKey>& pubkeys, std::span<const CScript> scripts, FlatSigningProvider& out) const = 0;
 
+    /** Quidcoin: extra step after the key arguments are evaluated (used by pq() to derive SLH-DSA keys). */
+    virtual bool ExpandExtra(int pos, const SigningProvider& arg, const DescriptorCache* read_cache, DescriptorCache* write_cache, const std::vector<CPubKey>& pubkeys, FlatSigningProvider& out) const { return true; }
+    /** Quidcoin: extra step for ExpandPrivate (used by pq() to derive SLH-DSA secret keys). */
+    virtual void ExpandPrivateExtra(int pos, const SigningProvider& arg, FlatSigningProvider& out) const {}
+
 public:
     DescriptorImpl(std::vector<std::unique_ptr<PubkeyProvider>> pubkeys, const std::string& name) : m_pubkey_args(std::move(pubkeys)), m_name(name), m_subdescriptor_args() {}
     DescriptorImpl(std::vector<std::unique_ptr<PubkeyProvider>> pubkeys, std::unique_ptr<DescriptorImpl> script, const std::string& name) : m_pubkey_args(std::move(pubkeys)), m_name(name), m_subdescriptor_args(Vector(std::move(script))) {}
@@ -1043,9 +1050,14 @@ public:
             assert(outscripts.size() == 1);
             subscripts.emplace_back(std::move(outscripts[0]));
         }
+        FlatSigningProvider extra;
+        if (!ExpandExtra(pos, arg, read_cache, write_cache, pubkeys, extra)) return false;
         out.Merge(std::move(subprovider));
 
         output_scripts = MakeScripts(pubkeys, std::span{subscripts}, out);
+        // Quidcoin pq(): the output script comes from the SLH-DSA key made in ExpandExtra.
+        for (const auto& [prog, pub] : extra.pq_pubkeys) output_scripts.push_back(PQScriptForProgram(prog));
+        out.Merge(std::move(extra));
         return true;
     }
 
@@ -1068,6 +1080,7 @@ public:
         for (const auto& arg : m_subdescriptor_args) {
             arg->ExpandPrivate(pos, provider, out);
         }
+        ExpandPrivateExtra(pos, provider, out);
     }
 
     std::optional<OutputType> GetOutputType() const override { return std::nullopt; }
@@ -1317,6 +1330,118 @@ public:
     {
         return std::make_unique<WPKHDescriptor>(m_pubkey_args.at(0)->Clone());
     }
+};
+
+/** Quidcoin: a parsed pq(KEY) descriptor (HD post-quantum single-key output).
+ *
+ *  KEY is an ordinary key expression (normally xprv/.../*). For every derived position the
+ *  32-byte private key is turned into an SLH-DSA-SHA2-256s key pair with PQKeyFromSecret(), and
+ *  the output is OP_2 <SHA256("Quidcoin/pq-key" || slh_pubkey)>. Because an SLH-DSA public key
+ *  can only be made from the secret, new positions need the private key; the derived public key is
+ *  stored in the descriptor cache (as a 74-byte record at key position PQ_CACHE_POS) so a locked
+ *  wallet can still see its own addresses.
+ */
+static constexpr uint32_t PQ_CACHE_POS{0x51440000}; // "QD"
+class PQDescriptor final : public DescriptorImpl
+{
+    static bool DerivePQ(const CKey& key, std::vector<unsigned char>& pub, std::vector<unsigned char>& sec)
+    {
+        return key.IsValid() && PQKeyFromSecret(std::span<const unsigned char>{UCharCast(key.data()), key.size()}, pub, sec);
+    }
+    static CExtPubKey Pack(const std::vector<unsigned char>& pub)
+    {
+        CExtPubKey x;
+        x.nDepth = 0; x.nChild = 0;
+        std::fill(std::begin(x.fingerprint), std::end(x.fingerprint), 0);
+        std::copy(pub.begin(), pub.begin() + 32, x.chaincode.begin());
+        unsigned char pk[33]; pk[0] = 0x02; std::copy(pub.begin() + 32, pub.begin() + 64, pk + 1);
+        x.pubkey.Set(pk, pk + 33);
+        return x;
+    }
+    static std::vector<unsigned char> Unpack(const CExtPubKey& x)
+    {
+        std::vector<unsigned char> pub(x.chaincode.begin(), x.chaincode.end());
+        pub.insert(pub.end(), x.pubkey.begin() + 1, x.pubkey.begin() + 33);
+        return pub;
+    }
+    bool GetSecretKey(int pos, const SigningProvider& arg, CKey& key) const
+    {
+        FlatSigningProvider tmp;
+        m_pubkey_args[0]->GetPrivKey(pos, arg, tmp);
+        if (tmp.keys.size() != 1) return false;
+        key = tmp.keys.begin()->second;
+        return true;
+    }
+protected:
+    bool ExpandExtra(int pos, const SigningProvider& arg, const DescriptorCache* read_cache, DescriptorCache* write_cache, const std::vector<CPubKey>& pubkeys, FlatSigningProvider& out) const override
+    {
+        const uint32_t der = IsRange() ? (uint32_t)pos : 0;
+        std::vector<unsigned char> pub;
+        CExtPubKey cached;
+        if (read_cache) {
+            if (!read_cache->GetCachedDerivedExtPubKey(PQ_CACHE_POS, der, cached)) return false;
+            pub = Unpack(cached);
+        } else {
+            CKey key;
+            std::vector<unsigned char> sec;
+            if (!GetSecretKey(pos, arg, key) || key.GetPubKey() != pubkeys[0] || !DerivePQ(key, pub, sec)) return false;
+            memory_cleanse(sec.data(), sec.size());
+            if (write_cache) write_cache->CacheDerivedExtPubKey(PQ_CACHE_POS, der, Pack(pub));
+        }
+        out.pq_pubkeys[PQSingleKeyProgram(pub)] = pub;
+        return true;
+    }
+    void ExpandPrivateExtra(int pos, const SigningProvider& arg, FlatSigningProvider& out) const override
+    {
+        CKey key;
+        std::vector<unsigned char> pub, sec;
+        if (!GetSecretKey(pos, arg, key) || !DerivePQ(key, pub, sec)) return;
+        const uint256 prog{PQSingleKeyProgram(pub)};
+        out.pq_pubkeys[prog] = pub;
+        out.pq_seckeys[prog] = sec;
+        memory_cleanse(sec.data(), sec.size());
+    }
+    std::vector<CScript> MakeScripts(const std::vector<CPubKey>&, std::span<const CScript>, FlatSigningProvider&) const override
+    {
+        return {}; // the script is added by ExpandHelper from the key made in ExpandExtra
+    }
+public:
+    PQDescriptor(std::unique_ptr<PubkeyProvider> prov) : DescriptorImpl(Vector(std::move(prov)), "pq") {}
+    std::optional<OutputType> GetOutputType() const override { return OutputType::BECH32M; }
+    bool IsSingleType() const final { return true; }
+    std::optional<int64_t> ScriptSize() const override { return 1 + 1 + 32; }
+    std::optional<int64_t> MaxSatSize(bool) const override { return 1 + 3 + PQ_SIG_SIZE + 1 + PQ_PUBKEY_SIZE; }
+    std::optional<int64_t> MaxSatisfactionWeight(bool use_max_sig) const override { return MaxSatSize(use_max_sig); }
+    std::optional<int64_t> MaxSatisfactionElems() const override { return 2; }
+    std::unique_ptr<DescriptorImpl> Clone() const override
+    {
+        return std::make_unique<PQDescriptor>(m_pubkey_args.at(0)->Clone());
+    }
+};
+
+/** Quidcoin: pqk(HEX): a post-quantum single-key output for a fixed 64-byte SLH-DSA public key. */
+class PQKDescriptor final : public DescriptorImpl
+{
+    const std::vector<unsigned char> m_pqpub;
+protected:
+    std::string ToStringExtra() const override { return HexStr(m_pqpub); }
+    std::vector<CScript> MakeScripts(const std::vector<CPubKey>&, std::span<const CScript>, FlatSigningProvider& out) const override
+    {
+        const uint256 prog{PQSingleKeyProgram(m_pqpub)};
+        out.pq_pubkeys[prog] = m_pqpub;
+        return Vector(PQScriptForProgram(prog));
+    }
+public:
+    PQKDescriptor(std::vector<unsigned char> pqpub) : DescriptorImpl({}, "pqk"), m_pqpub(std::move(pqpub)) {}
+    bool IsSolvable() const final { return true; }
+    std::optional<OutputType> GetOutputType() const override { return OutputType::BECH32M; }
+    bool IsSingleType() const final { return true; }
+    bool ToPrivateString(const SigningProvider& arg, std::string& out) const final { return false; }
+    std::optional<int64_t> ScriptSize() const override { return 1 + 1 + 32; }
+    std::optional<int64_t> MaxSatSize(bool) const override { return 1 + 3 + PQ_SIG_SIZE + 1 + PQ_PUBKEY_SIZE; }
+    std::optional<int64_t> MaxSatisfactionWeight(bool use_max_sig) const override { return MaxSatSize(use_max_sig); }
+    std::optional<int64_t> MaxSatisfactionElems() const override { return 2; }
+    std::unique_ptr<DescriptorImpl> Clone() const override { return std::make_unique<PQKDescriptor>(m_pqpub); }
 };
 
 /** A parsed combo(P) descriptor. */
@@ -2698,6 +2823,32 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         error = "Can only have unused at top level";
         return {};
     }
+    if (ctx == ParseScriptContext::TOP && Func("pq", expr)) {
+        auto pubkeys = ParsePubkey(key_exp_index, expr, ParseScriptContext::P2WPKH, out, error);
+        if (pubkeys.empty()) {
+            error = strprintf("pq(): %s", error);
+            return {};
+        }
+        for (auto& pubkey : pubkeys) {
+            ret.emplace_back(std::make_unique<PQDescriptor>(std::move(pubkey)));
+        }
+        return ret;
+    } else if (Func("pq", expr)) {
+        error = "Can only have pq() at top level";
+        return {};
+    }
+    if (ctx == ParseScriptContext::TOP && Func("pqk", expr)) {
+        std::string str(expr.begin(), expr.end());
+        if (!IsHex(str) || str.size() != 2 * PQ_PUBKEY_SIZE) {
+            error = "pqk(): expected a 64-byte SLH-DSA public key in hex";
+            return {};
+        }
+        ret.emplace_back(std::make_unique<PQKDescriptor>(ParseHex(str)));
+        return ret;
+    } else if (Func("pqk", expr)) {
+        error = "Can only have pqk() at top level";
+        return {};
+    }
     if (ctx == ParseScriptContext::TOP && Func("raw", expr)) {
         std::string str(expr.begin(), expr.end());
         if (!IsHex(str)) {
@@ -2821,6 +2972,12 @@ std::unique_ptr<DescriptorImpl> InferScript(const CScript& script, ParseScriptCo
     if (ctx == ParseScriptContext::P2TR) {
         auto ret = InferMultiA(script, ctx, provider);
         if (ret) return ret;
+    }
+
+    if (ctx == ParseScriptContext::TOP && IsPQOutputScript(script)) {
+        const uint256 prog{std::span<const unsigned char>{script.data() + 2, 32}};
+        std::vector<unsigned char> pqpub;
+        if (provider.GetPQPubKey(prog, pqpub) && PQSingleKeyProgram(pqpub) == prog) return std::make_unique<PQKDescriptor>(pqpub);
     }
 
     std::vector<std::vector<unsigned char>> data;

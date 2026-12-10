@@ -61,7 +61,7 @@ public:
 inline constexpr int64_t UNKNOWN_TIME = std::numeric_limits<int64_t>::max();
 
 //! Default for -keypool
-inline constexpr unsigned int DEFAULT_KEYPOOL_SIZE = 1000;
+inline constexpr unsigned int DEFAULT_KEYPOOL_SIZE = 100; // Quidcoin: each SLH-DSA key takes tens of ms to make
 
 struct WalletDestination
 {

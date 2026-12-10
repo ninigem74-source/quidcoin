@@ -16,12 +16,14 @@
 #include <primitives/transaction.h>
 #include <script/keyorigin.h>
 #include <script/miniscript.h>
+#include <script/pqsig.h>
 #include <script/script.h>
 #include <script/script_error.h>
 #include <script/signingprovider.h>
 #include <script/solver.h>
 #include <script/verify_flags.h>
 #include <serialize.h>
+#include <support/cleanse.h>
 #include <uint256.h>
 #include <util/check.h>
 #include <util/translation.h>
@@ -49,6 +51,18 @@ MutableTransactionSignatureCreator::MutableTransactionSignatureCreator(const CMu
                        MutableTransactionSignatureChecker{&m_txto, nIn, amount, MissingDataBehavior::FAIL}},
       m_txdata(txdata)
 {
+}
+
+bool MutableTransactionSignatureCreator::CreatePQSig(const SigningProvider& provider, std::vector<unsigned char>& sig, const uint256& program, const CScript& scriptCode) const
+{
+    std::vector<unsigned char> seckey;
+    if (!provider.GetPQSecKey(program, seckey)) return false;
+    if (!MoneyRange(amount)) return false;
+    // Quidcoin PQ signatures always sign SIGHASH_ALL (no sighash byte).
+    const uint256 hash = SignatureHash(scriptCode, m_txto, nIn, SIGHASH_ALL, amount, SigVersion::WITNESS_V0, m_txdata);
+    const bool ok = PQSign(seckey, hash, sig);
+    memory_cleanse(seckey.data(), seckey.size());
+    return ok;
 }
 
 bool MutableTransactionSignatureCreator::CreateSig(const SigningProvider& provider, std::vector<unsigned char>& vchSig, const CKeyID& address, const CScript& scriptCode, SigVersion sigversion) const
@@ -746,6 +760,21 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
 {
     if (sigdata.complete) return true;
 
+    if (IsPQOutputScript(fromPubKey)) {
+        // Quidcoin post-quantum single-key output: witness = [sig, pubkey]
+        const uint256 program{std::span<const unsigned char>{fromPubKey.data() + 2, 32}};
+        std::vector<unsigned char> pubkey, sig;
+        bool solved = provider.GetPQPubKey(program, pubkey) && PQSingleKeyProgram(pubkey) == program &&
+                      creator.CreatePQSig(provider, sig, program, fromPubKey);
+        if (solved) {
+            sigdata.scriptWitness.stack = {sig, pubkey};
+            sigdata.witness = true;
+            sigdata.scriptSig.clear();
+        }
+        sigdata.complete = solved && VerifyScript(sigdata.scriptSig, fromPubKey, &sigdata.scriptWitness, STANDARD_SCRIPT_VERIFY_FLAGS, creator.Checker());
+        return sigdata.complete;
+    }
+
     std::vector<valtype> result;
     TxoutType whichType;
     bool solved = SignStep(provider, creator, fromPubKey, result, whichType, SigVersion::BASE, sigdata);
@@ -944,6 +973,7 @@ class DummySignatureChecker final : public BaseSignatureChecker
 public:
     DummySignatureChecker() = default;
     bool CheckECDSASignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override { return sig.size() != 0; }
+    bool CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, const CScript& scriptCode) const override { return sig.size() != 0; }
     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const override { return sig.size() != 0; }
     bool CheckLockTime(const CScriptNum& nLockTime) const override { return true; }
     bool CheckSequence(const CScriptNum& nSequence) const override { return true; }
@@ -960,6 +990,11 @@ private:
 public:
     DummySignatureCreator(char r_len, char s_len) : m_r_len(r_len), m_s_len(s_len) {}
     const BaseSignatureChecker& Checker() const override { return DUMMY_CHECKER; }
+    bool CreatePQSig(const SigningProvider&, std::vector<unsigned char>& sig, const uint256&, const CScript&) const override
+    {
+        sig.assign(PQ_SIG_SIZE, 1); // same size as a real SLH-DSA-SHA2-256s signature
+        return true;
+    }
     bool CreateSig(const SigningProvider& provider, std::vector<unsigned char>& vchSig, const CKeyID& keyid, const CScript& scriptCode, SigVersion sigversion) const override
     {
         // Create a dummy signature that is a valid DER-encoding

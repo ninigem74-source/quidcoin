@@ -6,6 +6,7 @@
 
 #include <script/pqsig.h>
 
+#include <crypto/hmac_sha512.h>
 #include <random.h>
 #include <support/cleanse.h>
 
@@ -37,6 +38,22 @@ bool PQKeyGen(std::vector<unsigned char>& pubkey, std::vector<unsigned char>& se
     seckey.assign(slh_sk_sz(&slh_dsa_sha2_256s), 0);
     if (pubkey.size() != PQ_PUBKEY_SIZE || seckey.size() != PQ_SECKEY_SIZE) return false;
     return slh_keygen(seckey.data(), pubkey.data(), StrongRandom, &slh_dsa_sha2_256s) == 0;
+}
+
+bool PQKeyFromSecret(std::span<const unsigned char> secret, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seckey)
+{
+    if (secret.size() != 32) return false;
+    static constexpr std::string_view TAG{"Quidcoin/pq-hd"};
+    unsigned char buf[128];
+    for (unsigned char i = 0; i < 2; ++i) {
+        CHMAC_SHA512(reinterpret_cast<const unsigned char*>(TAG.data()), TAG.size()).Write(&i, 1).Write(secret.data(), secret.size()).Finalize(buf + 64 * i);
+    }
+    pubkey.assign(PQ_PUBKEY_SIZE, 0);
+    seckey.assign(PQ_SECKEY_SIZE, 0);
+    // n = 32 for SLH-DSA-SHA2-256s: SK.seed = buf[0..32), SK.prf = buf[32..64), PK.seed = buf[64..96)
+    const int r = slh_keygen_internal(seckey.data(), pubkey.data(), buf, buf + 32, buf + 64, &slh_dsa_sha2_256s);
+    memory_cleanse(buf, sizeof(buf));
+    return r == 0;
 }
 
 bool PQSign(std::span<const unsigned char> seckey, const uint256& hash, std::vector<unsigned char>& sig)

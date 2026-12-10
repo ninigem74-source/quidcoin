@@ -181,6 +181,9 @@ public:
     virtual void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const {}
     virtual std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const { return std::nullopt; }
     virtual void DeleteMuSig2Session(const uint256& session_id) const {}
+    //! Quidcoin: post-quantum (SLH-DSA) key for a PQ output program.
+    virtual bool GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const { return false; }
+    virtual bool GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const { return false; }
 
     bool GetKeyByXOnly(const XOnlyPubKey& pubkey, CKey& key) const
     {
@@ -229,6 +232,8 @@ public:
     void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const override;
     std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const override;
     void DeleteMuSig2Session(const uint256& session_id) const override;
+    bool GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const override;
+    bool GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const override;
 };
 
 struct FlatSigningProvider final : public SigningProvider
@@ -240,7 +245,11 @@ struct FlatSigningProvider final : public SigningProvider
     std::map<XOnlyPubKey, TaprootBuilder> tr_trees; /** Map from output key to Taproot tree (which can then make the TaprootSpendData */
     std::map<CPubKey, std::vector<CPubKey>> aggregate_pubkeys; /** MuSig2 aggregate pubkeys */
     std::map<uint256, MuSig2SecNonce>* musig2_secnonces{nullptr};
+    std::map<uint256, std::vector<unsigned char>> pq_pubkeys; /** Quidcoin: PQ output program -> SLH-DSA public key */
+    std::map<uint256, std::vector<unsigned char>> pq_seckeys; /** Quidcoin: PQ output program -> SLH-DSA secret key */
 
+    bool GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const override;
+    bool GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const override;
     bool GetCScript(const CScriptID& scriptid, CScript& script) const override;
     bool GetPubKey(const CKeyID& keyid, CPubKey& pubkey) const override;
     bool GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& info) const override;
@@ -346,6 +355,8 @@ public:
     bool GetKey(const CKeyID& keyid, CKey& key) const override;
     bool GetTaprootSpendData(const XOnlyPubKey& output_key, TaprootSpendData& spenddata) const override;
     bool GetTaprootBuilder(const XOnlyPubKey& output_key, TaprootBuilder& builder) const override;
+    bool GetPQPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const override;
+    bool GetPQSecKey(const uint256& program, std::vector<unsigned char>& seckey) const override;
 };
 
 #endif // BITCOIN_SCRIPT_SIGNINGPROVIDER_H

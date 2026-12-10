@@ -27,6 +27,8 @@
 #include <wallet/fees.h>
 #include <wallet/receive.h>
 #include <wallet/spend.h>
+
+#include <script/pqsig.h>
 #include <wallet/transaction.h>
 #include <wallet/wallet.h>
 
@@ -1065,6 +1067,14 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         bool sign) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet)
 {
     AssertLockHeld(wallet.cs_wallet);
+
+    // Quidcoin: consensus only accepts post-quantum (qd1z...) outputs and OP_RETURN data.
+    for (const auto& recipient : vecSend) {
+        const CScript spk{GetScriptForDestination(recipient.dest)};
+        if (!IsPQOutputScript(spk) && !(spk.size() > 0 && spk[0] == OP_RETURN)) {
+            return util::Error{_("Quidcoin can only pay to quantum-safe addresses (they start with qd1z).")};
+        }
+    }
 
     FastRandomContext rng_fast;
     CMutableTransaction txNew; // The resulting transaction that we make
