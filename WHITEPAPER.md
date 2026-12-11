@@ -1,6 +1,6 @@
 ---
 title: "Quidcoin (QDC): design, limits and rules"
-subtitle: "Whitepaper v0.2, December 2026"
+subtitle: "Whitepaper v0.3, December 2026"
 ---
 
 **Abstract.** Quidcoin is a proof-of-work coin with only post-quantum signatures, two mining puzzles (RandomX and SHA-256d), a fixed supply of just under 111 million coins, and no premine or admin keys. This paper describes its rules, its limits and its threat model.
