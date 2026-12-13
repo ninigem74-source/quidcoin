@@ -1,5 +1,7 @@
 # Quidcoin (QDC)
 
+**Update your wallet to 0.3.2:** every wallet now also works as a Tor seed node, so the network does not depend on any one node. [Download](release-files/Quidcoin-Wallet-Setup.exe)
+
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
 Whitepaper: [WHITEPAPER.md](WHITEPAPER.md)
