@@ -68,6 +68,12 @@ Beta. Built with AI assistance. Download `release-files/Quidcoin-Wallet-Setup.ex
 
 It installs the Quidcoin wallet window (Send, Receive, Transactions, address book, encryption, backup) with its own Tor. It runs a full node on your PC over Tor only, starts from the two known onion nodes and learns every other Quidcoin node from them. Your wallet stays on your PC in `%APPDATA%\Quidcoin-Wallet`. Back it up (File > Backup Wallet). Nobody can recover lost keys. Short manual: `release-files/Quidcoin-Wallet-Manual.txt`. Installer scripts: `contrib/qt-wallet-installer/`.
 
+![Quidcoin Wallet: Overview](doc/wallet-screenshots/wallet-overview.png)
+![Quidcoin Wallet: Send](doc/wallet-screenshots/wallet-send.png)
+![Quidcoin Wallet: Receive](doc/wallet-screenshots/wallet-receive.png)
+
+_Screenshots from a test wallet on a private test chain (test addresses start with qdrt1; real ones start with qd1)._
+
 Coins on keys made by the older PowerShell wallet or `pqgetnewkey` (CSV files) can be moved in: File > Quidcoin tools... > Import key file.
 
 New in 0.3.1: **Explorer** button in the top bar. It reads your own node (nothing online): latest blocks with kind (RandomX or SHA-256) and who was paid, both difficulties, network speed, peers, and search by block height, block hash or transaction id. To update, close the wallet and install the new Setup over the old one; your wallet and coins stay.
