@@ -38,3 +38,11 @@ New in 0.3.1: Explorer button in the top bar. It shows the latest blocks
 (RandomX or SHA-256, who was paid), both difficulties, network speed and
 peers, from your own node. Search by block height, block hash or
 transaction id; click a block to see its details.
+
+New in 0.3.2: every wallet is also a seed node
+- Your wallet gets its own Tor .onion address. Other Quidcoin nodes can connect to it, so the network does not depend on any one node.
+- Your IP stays hidden. The wallet listens only inside your PC; others reach it through Tor.
+- Start menu > Quidcoin Wallet > Copy my node address: copies your node address (wait 2 minutes after opening the wallet). Anyone you give it to can link it to you.
+- Start menu > Quidcoin Wallet > Add a Quidcoin node: paste a friend's .onion address. It is saved and used every start.
+- Older installs switch on by themselves (old settings saved as quidcoin.conf.before-0.3.2).
+- To switch it off: in %APPDATA%\Quidcoin-Wallet\quidcoin.conf change listenonion=1 to listenonion=0, then restart the wallet.
