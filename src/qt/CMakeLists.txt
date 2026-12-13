@@ -189,6 +189,8 @@ if(ENABLE_WALLET)
       receiverequestdialog.h
       recentrequeststablemodel.cpp
       recentrequeststablemodel.h
+      quidexplorer.cpp
+      quidexplorer.h
       quidtools.cpp
       quidtools.h
       sendcoinsdialog.cpp

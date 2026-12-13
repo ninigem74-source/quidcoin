@@ -26,6 +26,7 @@
 #include <qt/walletframe.h>
 #include <qt/walletmodel.h>
 #include <qt/walletview.h>
+#include <qt/quidexplorer.h>
 #include <qt/quidtools.h>
 #endif // ENABLE_WALLET
 
@@ -329,6 +330,8 @@ void BitcoinGUI::createActions()
     m_load_psbt_clipboard_action = new QAction(tr("Load PSBT from &clipboard…"), this);
     m_load_psbt_clipboard_action->setStatusTip(tr("Load Partially Signed Quidcoin Transaction from clipboard"));
 
+    m_explorer_action = new QAction(platformStyle->SingleColorIcon(":/icons/tx_mined"), tr("&Explorer"), this);
+    m_explorer_action->setStatusTip(tr("Latest blocks, difficulty, network speed; search blocks and transactions"));
     m_quid_tools_action = new QAction(tr("Quidcoin &tools…"), this);
     m_quid_tools_action->setStatusTip(tr("Import key file, mining addresses, time-lock, timestamp, 2-of-3 vault, text"));
     openRPCConsoleAction = new QAction(tr("Node window"), this);
@@ -401,6 +404,14 @@ void BitcoinGUI::createActions()
         connect(changePassphraseAction, &QAction::triggered, walletFrame, &WalletFrame::changePassphrase);
         connect(signMessageAction, &QAction::triggered, [this]{ showNormalIfMinimized(); });
         connect(signMessageAction, &QAction::triggered, [this]{ gotoSignMessageTab(); });
+        connect(m_explorer_action, &QAction::triggered, [this]{
+            if (!m_explorer) {
+                m_explorer = new QuidExplorerDialog(m_node, clientModel, this);
+            }
+            m_explorer->show();
+            m_explorer->raise();
+            m_explorer->activateWindow();
+        });
         connect(m_quid_tools_action, &QAction::triggered, [this]{
             WalletModel* model = walletFrame->currentWalletModel();
             if (!model) return;
@@ -581,6 +592,7 @@ void BitcoinGUI::createMenuBar()
         file->addSeparator();
         file->addAction(openAction);
         file->addAction(m_quid_tools_action);
+        file->addAction(m_explorer_action);
         file->addAction(signMessageAction);
         file->addAction(verifyMessageAction);
         file->addAction(m_load_psbt_action);
@@ -669,6 +681,7 @@ void BitcoinGUI::createToolBars()
         toolbar->addAction(sendCoinsAction);
         toolbar->addAction(receiveCoinsAction);
         toolbar->addAction(historyAction);
+        toolbar->addAction(m_explorer_action);
         overviewAction->setChecked(true);
 
 #ifdef ENABLE_WALLET

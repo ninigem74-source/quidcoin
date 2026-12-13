@@ -70,6 +70,8 @@ It installs the Quidcoin wallet window (Send, Receive, Transactions, address boo
 
 Coins on keys made by the older PowerShell wallet or `pqgetnewkey` (CSV files) can be moved in: File > Quidcoin tools... > Import key file.
 
+New in 0.3.1: **Explorer** button in the top bar. It reads your own node (nothing online): latest blocks with kind (RandomX or SHA-256) and who was paid, both difficulties, network speed, peers, and search by block height, block hash or transaction id. To update, close the wallet and install the new Setup over the old one; your wallet and coins stay.
+
 ## How to mine
 
 Mining is solo. There are no pools. CPU mining uses RandomX.

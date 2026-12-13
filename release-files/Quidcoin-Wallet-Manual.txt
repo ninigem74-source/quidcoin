@@ -33,3 +33,8 @@ file, Mining addresses, Time-locked payment, Timestamp a file, Shared vault
 (2 of 3) and Text. Bitaxe mining: add  stratum=3333  to quidcoin.conf.
 Step by step: How-to-use-new-features.txt in this folder.
 Update before block 3000, or the wallet stops following the chain.
+
+New in 0.3.1: Explorer button in the top bar. It shows the latest blocks
+(RandomX or SHA-256, who was paid), both difficulties, network speed and
+peers, from your own node. Search by block height, block hash or
+transaction id; click a block to see its details.
