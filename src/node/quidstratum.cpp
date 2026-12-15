@@ -362,7 +362,7 @@ void ListenLoop(NodeContext& node, std::shared_ptr<Sock> listen, std::vector<CSc
 bool StartQuidStratum(NodeContext& node, const std::string& bind, uint16_t port, const std::vector<CScript>& payouts, double diff, std::string& error)
 {
     const CService addr{LookupNumeric(bind, port)};
-    if (!addr.IsValid()) { error = "invalid -stratumbind address"; return false; }
+    if (!addr.IsValid() && !addr.IsBindAny()) { error = "invalid -stratumbind address"; return false; } // 0.0.0.0 (all addresses) is allowed
     sockaddr_storage storage;
     socklen_t len{sizeof(storage)};
     if (!addr.GetSockAddr(reinterpret_cast<sockaddr*>(&storage), &len)) { error = "invalid -stratumbind address"; return false; }

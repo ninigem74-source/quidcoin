@@ -42,6 +42,7 @@ private:
     QWidget* MakeMiningTab();
     QWidget* MakeTimeLockTab();
     QWidget* MakeTimestampTab();
+    std::string SendFingerprint(const std::string& hex);
     QWidget* MakeVaultTab();
     QWidget* MakeTextTab();
 };

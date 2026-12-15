@@ -1,6 +1,6 @@
 # Quidcoin (QDC)
 
-**Update your wallet to 0.3.2:** every wallet now also works as a Tor seed node, so the network does not depend on any one node. [Download](release-files/Quidcoin-Wallet-Setup.exe)
+**Update your wallet to 0.3.3:** new **Private** file timestamps (a secret salt, so short or guessable files such as sealed bids cannot be guessed from the chain). [Download](release-files/Quidcoin-Wallet-Setup.exe)
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
@@ -79,6 +79,8 @@ _Screenshots from a test wallet on a private test chain (test addresses start wi
 Coins on keys made by the older PowerShell wallet or `pqgetnewkey` (CSV files) can be moved in: File > Quidcoin tools... > Import key file.
 
 New in 0.3.1: **Explorer** button in the top bar. It reads your own node (nothing online): latest blocks with kind (RandomX or SHA-256) and who was paid, both difficulties, network speed, peers, and search by block height, block hash or transaction id. To update, close the wallet and install the new Setup over the old one; your wallet and coins stay.
+
+New in 0.3.3: **Timestamp a file** has two kinds. **Public** puts only the file's SHA-256 in the chain. **Private (secret salt)** mixes a random 32-byte secret into it (SHA-256 of salt + file) and saves the secret as `<your file>.qdcsalt` next to the file. Keep that file: without it the stamp cannot be proved. To prove it, show the file and the .qdcsalt file. The node also accepts `-stratum` without `-stratumbind` again (listens on all addresses, 0.0.0.0); the Windows node zip has this fix.
 
 New in 0.3.2: **every wallet is also a seed node.** It gets its own Tor .onion address, and other Quidcoin nodes can connect to it, so the network keeps running even if any one node is off. Your IP stays hidden: the wallet only listens inside your PC, and others reach it through Tor. Start menu > Quidcoin Wallet has two new items: **Copy my node address** (share it with friends if you want; anyone you give it to can link it to you) and **Add a Quidcoin node** (paste a friend's .onion address; it is saved). Older installs switch on by themselves on first start (old settings kept as `quidcoin.conf.before-0.3.2`). To switch the seed part off, change `listenonion=1` to `listenonion=0` in `quidcoin.conf`.
 

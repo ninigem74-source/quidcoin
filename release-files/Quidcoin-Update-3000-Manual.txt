@@ -79,13 +79,30 @@ private details.
 
 
 5. TIMESTAMP A FILE (prove a file existed on a date)
-----------------------------------------------------
+-----------------------------------------------------
 File -> Quidcoin tools... -> Timestamp a file.
-Choose the file -> "Write its fingerprint into the chain" (about 7 QDC).
-Only the fingerprint (SHA-256) goes into the chain, not the file.
-Keep the file unchanged and keep the transaction id.
+First pick one of two kinds:
+
+  Public  = only the file's fingerprint (SHA-256) goes into the chain.
+            Fine for big or unique files (photos, documents).
+  Private = (new in 0.3.3) the wallet mixes a random secret "salt"
+            into the fingerprint. Use it for short or guessable files
+            (a sealed bid, a vote, a price, a yes/no), so nobody can
+            guess the file by trying values. The salt is saved as
+            <your file>.qdcsalt in the same folder.
+            KEEP THE .qdcsalt FILE. Without it the stamp can never be
+            proved. Share it only when you want to prove the file.
+
+Then choose the file -> "Write its fingerprint into the chain" (about 7 QDC).
+The file itself never goes into the chain. Keep the file unchanged.
+Keep the transaction id (Private: it is also written into the .qdcsalt file).
+
 Check later: choose the file, paste the transaction id ->
 "Check the file against that transaction" -> MATCH shows the date.
+For a Private stamp also choose the .qdcsalt file (it is filled in
+automatically when it sits next to the file).
+Rule (for anyone checking by hand): Private fingerprint =
+SHA-256 of the 32 salt bytes followed by the file bytes.
 
 
 6. TIME-LOCKED PAYMENT (savings, inheritance)

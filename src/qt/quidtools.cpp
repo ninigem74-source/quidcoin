@@ -6,6 +6,7 @@
 
 #include <core_io.h>
 #include <crypto/sha256.h>
+#include <random.h>
 #include <rpc/util.h>
 #include <util/moneystr.h>
 #include <interfaces/node.h>
@@ -17,6 +18,7 @@
 #include <QDateTimeEdit>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -25,6 +27,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTextStream>
@@ -104,6 +107,83 @@ std::string OpReturnData(const std::string& script_hex)
         i += len;
     }
     return out;
+}
+
+//! Private timestamps: on-chain hash = SHA-256( 32 secret salt bytes, then the file bytes ).
+std::vector<unsigned char> MakeSalt()
+{
+    std::vector<unsigned char> s(32);
+    GetStrongRandBytes(s);
+    return s;
+}
+
+std::string SaltedFileSha256(const QString& path, const std::vector<unsigned char>& salt, bool& ok)
+{
+    QFile f(path);
+    ok = f.open(QIODevice::ReadOnly);
+    if (!ok) return {};
+    CSHA256 h;
+    h.Write(salt.data(), salt.size());
+    while (!f.atEnd()) {
+        const QByteArray b = f.read(1 << 20);
+        h.Write(reinterpret_cast<const unsigned char*>(b.data()), b.size());
+    }
+    unsigned char out[32];
+    h.Finalize(out);
+    return HexStr(out);
+}
+
+struct SaltInfo {
+    std::vector<unsigned char> salt;
+    std::string txid;
+};
+
+SaltInfo ReadSaltFile(const QString& path)
+{
+    SaltInfo r;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return r;
+    for (const QString& raw : QString::fromUtf8(f.readAll()).split('\n')) {
+        const QString line = raw.trimmed();
+        if (line.startsWith("salt:")) {
+            const std::string hex = S(line.mid(5));
+            if (hex.size() == 64 && IsHex(hex)) r.salt = ParseHex(hex);
+        } else if (line.startsWith("txid:")) {
+            const std::string hex = S(line.mid(5));
+            if (hex.size() == 64 && IsHex(hex)) r.txid = hex;
+        }
+    }
+    return r;
+}
+
+bool WriteSaltFile(const QString& path, const QString& file_name, const std::vector<unsigned char>& salt, const std::string& fingerprint)
+{
+    std::string t;
+    t += "Quidcoin private timestamp - SECRET SALT. Keep this file with your file.\n";
+    t += "Anyone with your file AND this salt can check the stamp. Without this salt it can never be proved.\n";
+    t += "file: " + file_name.toStdString() + "\n";
+    t += "salt: " + HexStr(salt) + "\n";
+    t += "fingerprint: " + fingerprint + "\n";
+    t += "rule: fingerprint = SHA-256 of the 32 salt bytes followed by the file bytes\n";
+    if (!WriteAll(path, t)) return false;
+    return ReadSaltFile(path).salt == salt; // read back: the salt must be on disk before we send
+}
+
+//! Add the txid line after sending (append only, so the salt already saved is never at risk).
+bool AppendTxid(const QString& path, const std::string& txid)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Append)) return false;
+    const std::string line = "txid: " + txid + "\n";
+    return f.write(line.data(), line.size()) == qint64(line.size());
+}
+
+//! "<file>.qdcsalt", or "<file>-2.qdcsalt", ... so an older salt is never overwritten.
+QString FreeSaltPath(const QString& file)
+{
+    QString p = file + ".qdcsalt";
+    for (int i = 2; QFile::exists(p); ++i) p = file + "-" + QString::number(i) + ".qdcsalt";
+    return p;
 }
 } // namespace
 
@@ -399,11 +479,18 @@ QWidget* QuidToolsDialog::MakeTimestampTab()
 {
     auto* w = new QWidget;
     auto* lay = new QVBoxLayout(w);
-    lay->addWidget(Note(tr("Prove a file existed at a certain time: its fingerprint (SHA-256) is written into the chain. The file itself stays private. "
+    lay->addWidget(Note(tr("Prove a file existed at a certain time: a fingerprint (SHA-256) is written into the chain. The file itself stays on your computer. "
                            "Fee: after block 3000, text costs 1/3 of the block reward per 10,000 bytes, so one fingerprint costs 1/3 of a block reward.")));
+    auto* pub = new QRadioButton(tr("Public: fingerprint of the file only. Anyone who has the same file can see it was stamped."));
+    auto* priv = new QRadioButton(tr("Private (secret salt): the wallet mixes a random secret into the fingerprint and saves it in a .qdcsalt file next to your file. "
+                                     "Nobody can guess the file from the chain, even a short or predictable one (a bid, a vote, a price). To prove it later, show the file AND the .qdcsalt file."));
+    pub->setChecked(true);
+    lay->addWidget(pub);
+    lay->addWidget(priv);
     auto* row = new QHBoxLayout;
     auto* path = new QLineEdit;
     auto* browse = new QPushButton(tr("Choose file…"));
+    row->addWidget(new QLabel(tr("File")));
     row->addWidget(path);
     row->addWidget(browse);
     lay->addLayout(row);
@@ -411,50 +498,112 @@ QWidget* QuidToolsDialog::MakeTimestampTab()
     lay->addWidget(stamp);
     auto* form = new QFormLayout;
     auto* txid = new QLineEdit;
+    auto* saltrow = new QHBoxLayout;
+    auto* salt = new QLineEdit;
+    salt->setPlaceholderText(tr("only for Private stamps"));
+    auto* saltbrowse = new QPushButton(tr("Choose…"));
+    saltrow->addWidget(salt);
+    saltrow->addWidget(saltbrowse);
     form->addRow(tr("Transaction id (to check)"), txid);
+    form->addRow(tr("Salt file (.qdcsalt)"), saltrow);
     lay->addLayout(form);
     auto* check = new QPushButton(tr("Check the file against that transaction"));
     lay->addWidget(check);
     auto* status = Status();
     lay->addWidget(status);
     lay->addStretch();
-    connect(browse, &QPushButton::clicked, [this, path] {
+    connect(browse, &QPushButton::clicked, [this, path, salt, txid] {
         const QString f = QFileDialog::getOpenFileName(this, tr("File"));
-        if (!f.isEmpty()) path->setText(f);
+        if (f.isEmpty()) return;
+        path->setText(f);
+        // A salt file next to the file means a Private stamp: fill it in for checking.
+        const QString sf = f + ".qdcsalt";
+        if (QFile::exists(sf)) {
+            salt->setText(sf);
+            const SaltInfo si = ReadSaltFile(sf);
+            if (!si.txid.empty()) txid->setText(Q(si.txid));
+        } else {
+            salt->clear();
+        }
     });
-    connect(stamp, &QPushButton::clicked, [this, path, status, txid] {
+    connect(saltbrowse, &QPushButton::clicked, [this, salt, txid] {
+        const QString f = QFileDialog::getOpenFileName(this, tr("Salt file"), QString(), tr("Salt files (*.qdcsalt);;All files (*)"));
+        if (f.isEmpty()) return;
+        salt->setText(f);
+        const SaltInfo si = ReadSaltFile(f);
+        if (!si.txid.empty() && txid->text().trimmed().isEmpty()) txid->setText(Q(si.txid));
+    });
+    connect(stamp, &QPushButton::clicked, [this, path, status, txid, priv, salt] {
+        const QString file = path->text().trimmed();
+        if (!priv->isChecked()) {
+            bool ok;
+            const std::string h = FileSha256(file, ok);
+            if (!ok) { status->setText(tr("Cannot read the file.")); return; }
+            if (QMessageBox::question(this, tr("Timestamp"), tr("PUBLIC stamp: write fingerprint %1 into the chain? This is a payment with the text fee.").arg(Q(h))) != QMessageBox::Yes) return;
+            RunInBackground(status, tr("Sending…"), [this, h] {
+                const std::string id = SendFingerprint(h);
+                return tr("Done. Fingerprint %1 is in transaction %2. Keep this transaction id with the file.").arg(Q(h)).arg(Q(id));
+            });
+            return;
+        }
+        // Private: new random secret salt, saved BEFORE anything is sent.
+        const std::vector<unsigned char> s{MakeSalt()};
         bool ok;
-        const std::string h = FileSha256(path->text(), ok);
+        const std::string h = SaltedFileSha256(file, s, ok);
         if (!ok) { status->setText(tr("Cannot read the file.")); return; }
-        if (QMessageBox::question(this, tr("Timestamp"), tr("Write fingerprint %1 into the chain? This is a payment with the text fee.").arg(Q(h))) != QMessageBox::Yes) return;
-        RunInBackground(status, tr("Sending…"), [this, h, txid] {
-            UniValue outs(UniValue::VARR), o(UniValue::VOBJ);
-            o.pushKV("data", h);
-            outs.push_back(o);
-            UniValue p(UniValue::VARR);
-            p.push_back(outs);
-            const UniValue r = Rpc("send", p);
-            return tr("Done. Fingerprint %1 is in transaction %2. Keep this transaction id with the file.").arg(Q(h)).arg(Q(r["txid"].get_str()));
+        const QString sf = FreeSaltPath(file);
+        if (QMessageBox::question(this, tr("Timestamp"), tr("PRIVATE stamp: the secret salt will be saved as\n%1\n\nKeep that file with your file. Without it the stamp can never be proved.\n\nWrite salted fingerprint %2 into the chain? This is a payment with the text fee.").arg(sf).arg(Q(h))) != QMessageBox::Yes) return;
+        if (!WriteSaltFile(sf, QFileInfo(file).fileName(), s, h)) { status->setText(tr("Cannot save the salt file %1. Nothing was sent.").arg(sf)); return; }
+        salt->setText(sf);
+        RunInBackground(status, tr("Sending…"), [this, h, s, sf, file] {
+            const std::string id = SendFingerprint(h);
+            const bool saved = AppendTxid(sf, id);
+            QString msg = tr("Done. Salted fingerprint %1 is in transaction %2.\nSecret salt saved in %3. Keep the file and the .qdcsalt file together; share them only when you want to prove it.").arg(Q(h)).arg(Q(id)).arg(sf);
+            if (!saved) msg += tr("\nWARNING: could not add the transaction id to the salt file. Write it down: %1").arg(Q(id));
+            return msg;
         });
     });
-    connect(check, &QPushButton::clicked, [this, path, status, txid] {
+    connect(check, &QPushButton::clicked, [this, path, status, txid, salt] {
+        const QString file = path->text().trimmed();
+        const QString sf = salt->text().trimmed();
         bool ok;
-        const std::string h = FileSha256(path->text(), ok);
+        std::string h;
+        if (sf.isEmpty()) {
+            h = FileSha256(file, ok);
+        } else {
+            const SaltInfo si = ReadSaltFile(sf);
+            if (si.salt.size() != 32) { status->setText(tr("The salt file %1 cannot be read or has no valid salt.").arg(sf)); return; }
+            h = SaltedFileSha256(file, si.salt, ok);
+        }
         if (!ok) { status->setText(tr("Cannot read the file.")); return; }
         const std::string id = S(txid->text());
-        RunInBackground(status, tr("Checking…"), [this, h, id] {
+        if (id.empty()) { status->setText(tr("Enter the transaction id.")); return; }
+        const bool salted = !sf.isEmpty();
+        RunInBackground(status, tr("Checking…"), [this, h, id, salted] {
             const UniValue tx = GetTx(id);
             bool found{false};
             for (const UniValue& o : tx["vout"].getValues()) {
                 if (HexStr(OpReturnData(o["scriptPubKey"]["hex"].get_str())) == h) found = true;
             }
-            if (!found) return tr("NO MATCH: this transaction does not hold the fingerprint of this file.");
+            if (!found) return salted ? tr("NO MATCH: this transaction does not hold the salted fingerprint of this file with this salt file.")
+                                      : tr("NO MATCH: this transaction does not hold the fingerprint of this file. (For a Private stamp, choose its .qdcsalt file too.)");
             if (!tx.exists("blocktime")) return tr("Match, but the transaction is not in a block yet.");
             const QDateTime t = QDateTime::fromSecsSinceEpoch(tx["blocktime"].getInt<int64_t>());
-            return tr("MATCH: this file existed on %1 (block time).").arg(t.toString());
+            return (salted ? tr("MATCH (private stamp): this file existed on %1 (block time).") : tr("MATCH: this file existed on %1 (block time).")).arg(t.toString());
         });
     });
     return w;
+}
+
+std::string QuidToolsDialog::SendFingerprint(const std::string& hex)
+{
+    UniValue outs(UniValue::VARR), o(UniValue::VOBJ);
+    o.pushKV("data", hex);
+    outs.push_back(o);
+    UniValue p(UniValue::VARR);
+    p.push_back(outs);
+    const UniValue r = Rpc("send", p);
+    return r["txid"].get_str();
 }
 
 QWidget* QuidToolsDialog::MakeVaultTab()
