@@ -46,3 +46,12 @@ New in 0.3.2: every wallet is also a seed node
 - Start menu > Quidcoin Wallet > Add a Quidcoin node: paste a friend's .onion address. It is saved and used every start.
 - Older installs switch on by themselves (old settings saved as quidcoin.conf.before-0.3.2).
 - To switch it off: in %APPDATA%\Quidcoin-Wallet\quidcoin.conf change listenonion=1 to listenonion=0, then restart the wallet.
+
+New in 0.3.3: Private file timestamps
+- File > Quidcoin tools... > Timestamp a file. Pick Public or Private.
+- Public: only the file's fingerprint (SHA-256) goes into the chain.
+- Private: a random secret salt is mixed in, so short or guessable files
+  (bids, votes, prices) cannot be guessed. The salt is saved as
+  <your file>.qdcsalt next to the file. KEEP IT: without it the stamp
+  cannot be proved. To prove: show the file and the .qdcsalt file.
+- Stratum fix: stratum=3333 works without a stratumbind line.
