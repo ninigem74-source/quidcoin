@@ -30,7 +30,7 @@ In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for 
 | **Import key file** | Move coins from old key CSV files (pqgetnewkey, PowerShell wallet) into this wallet | Choose the CSV > Find coins > Move them into this wallet |
 | **Mining addresses** | Mine each block to a new address of this wallet | Choose how many > Make and save the list > start the node with `-mineaddressfile=<list>` |
 
-Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (about 7 QDC today) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
+Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (until block 5555 rounded up to 10 KB, about 7 QDC for a timestamp; from 5555 counted per 100 bytes, about 0.07 QDC) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
 
 ## Update before block 5555 (hard fork)
 

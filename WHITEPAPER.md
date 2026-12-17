@@ -17,7 +17,7 @@ Quidcoin is a proof-of-work coin made from Bitcoin Core v32.1 with a small numbe
 4. **Small chain.** Block size is bounded and nodes can prune old data.
 5. **Portable and re-implementable.** Standard C++, a written protocol spec (Section 9), reproducible builds as a goal.
 6. **Honesty over marketing.** Limits and risks are written down as clearly as the features.
-7. **Nobody to trust or maintain.** No seed servers, no company, no market role. Users find each other themselves (`addnode`, Tor).
+7. **Nobody to trust or maintain.** No company, no market role. From 0.4 the program knows two Tor seed nodes only to find its first peers; after that nodes learn each other by themselves (every node is a seed, `addnode`, on-chain node announcements, DNS seeds anyone may run). Tor is the default, clearnet a choice.
 
 # 3. Coins and emission
 
@@ -74,13 +74,13 @@ There are two kinds of address. Both are post-quantum.
 - **What is signed:** the standard segwit (BIP143) "sign all" message, covering amounts, all inputs and all outputs, with context "Quidcoin" so signatures cannot be reused elsewhere.
 - **Escape rule for Fast addresses.** ML-DSA is newer and rests on harder-to-judge maths than SLH-DSA. A fifth canary (C4, Section 8a) is locked by an ML-DSA key nobody has. If C4 is ever spent, every node marks ML-DSA as broken: from then on no new Fast outputs are allowed, and Fast coins may only be sent to Vault addresses. **Honest limit:** this is an alarm and a stop, not a full rescue. Whoever broke ML-DSA could still race owners to move Fast coins, and C4 only works if someone has put coins in it. Keep savings in Vault addresses.
 - **Time-lock:** a payment can be locked until a chosen block or date (Bitcoin's CLTV, active from block 1). Useful for savings or inheritance.
-- **Fees:** a free market per byte, as in Bitcoin; minimum 1 base unit per byte; very small outputs (dust) are not relayed.
+- **Fees:** a free market per byte, as in Bitcoin; very small outputs (dust) are not relayed. From block 5,555 every payment must pay at least 1 base unit per virtual byte (a consensus rule, so a miner cannot fill blocks with free junk). One signature per address: if a payment spends several coins of the same address, only the first input carries the signature (about 30 KB saved per extra coin).
 - **Keys:** each user holds their own keys. Lose the key, lose the coins; anyone with the key can spend. There is no recovery, by design.
 
 **Text on the chain (from block 3,000).** Any transaction may store text or data in OP_RETURN outputs, for example a file fingerprint (timestamp). The rule:
 
-- Fee for text = **1/3 of the block reward for every 10 KB** (or part of 10 KB).
-- That fee goes to the miner of the **next** block, not the block that includes it, so a miner gains nothing by adding its own text for free.
+- Fee for text = **1/3 of the block reward for every 10 KB**. Until block 5,555 it is rounded up to whole 10 KB; from 5,555 it is counted in 100-byte steps (a 40-byte fingerprint pays about 0.07 QDC instead of about 7 QDC).
+- That fee goes to later miners, not the block that includes it, so a miner gains little by adding its own text. Until 5,555 the next block gets all of it; from 5,555 each of the next 10 blocks gets 1/10 (a miner with 30% of the hashrate gets all 10 only 0.0006% of the time).
 - At most 1 MB of text per transaction and 1 MB per block, so the rest of each block stays free for payments.
 
 # 6. Size and speed
@@ -172,7 +172,12 @@ Everything not listed here is the same as Bitcoin Core v32.1.
 | Fast key | v3 program = SHA256("Quidcoin/mldsa-key" ‖ pk); witness [sig, pk]; ML-DSA-65 |
 | Signing | pure mode, context "Quidcoin", message = BIP143 SIGHASH_ALL digest |
 | Text fee (from 3,000) | each non-coinbase tx pays ceil(OP_RETURN script bytes / 10,000) × subsidy / 3 extra; the coinbase may claim normal fees − this block's text fees + previous block's text fees. ≤ 1,000,000 text bytes per tx and per block |
+| Text fee (from 5,555) | ceil(bytes / 100) × (subsidy / 3) / 100; the coinbase may claim normal fees − this block's text fees + 1/10 of the text fees of each of the previous 10 blocks (remainder at the 10th; block 5,555 gets block 5,554's whole fee) |
+| Size fee (from 5,555) | every non-coinbase tx pays ≥ text fee + 1 base unit × virtual size; after a C4 break, the size part of a Fast → Vault move is capped at 1,000 |
+| Shared signature (from 5,555) | a witness of one 2-byte little-endian item n means: same scriptPubKey as earlier input n, which carries the full witness |
+| SHA-256d streak (from 5,555) | at most 3 SHA-256d blocks in a row, unless the last RandomX block is ≥ 2 hours older (or none in the last 1,000 blocks) |
 | ML-DSA escape | if canary C4 is spent, no new v3 outputs; v3 inputs may only pay to v2 outputs |
+| Node-local (not consensus, 0.4) | max reorg 100 blocks; reorg cost × (1 + 0.09d + 0.001d²) at depth d plus a late-block penalty per mining kind; Switch offered only when another chain has ≥ 4× work for 6 hours |
 | Canary cap | outputs to C1-C3 together ≤ 1,000 QDC |
 | Addresses | bech32m, HRP `qd` (main) / `qdrt` (regtest) |
 | Checkpoints | none |
