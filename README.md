@@ -1,6 +1,6 @@
 # Quidcoin (QDC)
 
-**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node programs for Windows, Linux and ARM64 are being added to release-files now. Wallet 0.4 follows soon; keep using wallet 0.3.3 until then.
+**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node 0.4 for Windows, Linux and ARM64 (phone) is in release-files. Wallet 0.4 follows soon; keep using wallet 0.3.3 until then.
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
