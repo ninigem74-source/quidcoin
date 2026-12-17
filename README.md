@@ -1,6 +1,6 @@
 # Quidcoin (QDC)
 
-**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node 0.4 for Windows, Linux and ARM64 (phone) is in release-files. Wallet 0.4 follows soon; keep using wallet 0.3.3 until then.
+**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node 0.4 for Windows, Linux and ARM64 (phone) is in release-files. [Wallet 0.4 Setup](release-files/Quidcoin-Wallet-Setup.exe): close the old wallet first, then install over it.
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
@@ -112,6 +112,10 @@ _Screenshots from a test wallet on a private test chain (test addresses start wi
 Coins on keys made by the older PowerShell wallet or `pqgetnewkey` (CSV files) can be moved in: File > Quidcoin tools... > Import key file.
 
 New in 0.3.1: **Explorer** button in the top bar. It reads your own node (nothing online): latest blocks with kind (RandomX or SHA-256) and who was paid, both difficulties, network speed, peers, and search by block height, block hash or transaction id. To update, close the wallet and install the new Setup over the old one; your wallet and coins stay.
+
+New in 0.4: **File > Network and sharing**: choose Tor (default, private), Clearnet (faster, shows your IP) or Both; share your node link and QR code; announce your node on the chain; add a friend's node. A chain-split warning with a Switch button. Cheaper Timestamp and Text from block 5555. Close the old wallet (File > Exit) before installing.
+
+![Quidcoin Wallet 0.4: Network and sharing](doc/wallet-screenshots/network-and-sharing.png)
 
 New in 0.3.3: **Timestamp a file** has two kinds. **Public** puts only the file's SHA-256 in the chain. **Private (secret salt)** mixes a random 32-byte secret into it (SHA-256 of salt + file) and saves the secret as `<your file>.qdcsalt` next to the file. Keep that file: without it the stamp cannot be proved. To prove it, show the file and the .qdcsalt file. The node also accepts `-stratum` without `-stratumbind` again (listens on all addresses, 0.0.0.0); the Windows node zip has this fix.
 
