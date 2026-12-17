@@ -6,6 +6,7 @@
 #ifndef BITCOIN_SCRIPT_SIGN_H
 #define BITCOIN_SCRIPT_SIGN_H
 
+#include <atomic>
 #include <attributes.h>
 #include <consensus/amount.h>
 #include <pubkey.h>
@@ -135,6 +136,13 @@ void UpdateInput(CTxIn& input, const SignatureData& data);
 bool IsSegWitOutput(const SigningProvider& provider, const CScript& script);
 
 /** Sign the CMutableTransaction */
+/** Quidcoin: true once the next block is at or after the block-5555 update, so SignTransaction may let
+ *  inputs that spend the same address share one signature. Set by the node as its tip changes. */
+extern std::atomic<bool> g_quid_shared_sig;
+/** Replace the signatures of later inputs that spend the same post-quantum address as an earlier, fully signed
+ *  input with a 2-byte pointer to it (only once g_quid_shared_sig is on). spent[i] = script input i spends. */
+void QuidShareSignatures(CMutableTransaction& mtx, const std::vector<CScript>& spent);
+
 bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* provider, const std::map<COutPoint, Coin>& coins, const SignOptions& options, std::map<int, bilingual_str>& input_errors);
 
 #endif // BITCOIN_SCRIPT_SIGN_H

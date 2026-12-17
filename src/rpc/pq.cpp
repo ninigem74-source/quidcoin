@@ -21,6 +21,7 @@
 #include <rpc/util.h>
 #include <script/interpreter.h>
 #include <script/pqsig.h>
+#include <script/sign.h>
 #include <support/cleanse.h>
 #include <util/strencodings.h>
 #include <util/string.h>
@@ -28,9 +29,13 @@
 #include <common/messages.h>
 #include <consensus/consensus.h>
 #include <node/transaction.h>
+#include <index/txindex.h>
 #include <txdb.h>
 #include <txmempool.h>
 
+#include <crypto/sha256.h>
+#include <util/fs.h>
+#include <util/time.h>
 #include <fstream>
 
 #include <map>
@@ -152,10 +157,23 @@ static RPCMethod pqsignrawtransaction()
             node::FindCoins(EnsureAnyNodeContext(request.context), coins);
 
             bool complete{true};
+            std::vector<bool> signed_ok(mtx.vin.size(), false);
             for (unsigned i = 0; i < mtx.vin.size(); ++i) {
                 const Coin& coin{coins.at(mtx.vin[i].prevout)};
                 if (coin.IsSpent()) throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("input %u not found or already spent", i));
                 const CScript& spk{coin.out.scriptPubKey};
+                // block-5555 update: one signature per address. An earlier, fully signed input that spends the
+                // same address carries the signature; this input just points to it.
+                if (g_quid_shared_sig.load() && i <= 0xffff) {
+                    bool shared{false};
+                    for (unsigned j = 0; j < i && !shared; ++j) {
+                        if (signed_ok[j] && coins.at(mtx.vin[j].prevout).out.scriptPubKey == spk) {
+                            mtx.vin[i].scriptWitness.stack = {std::vector<unsigned char>{static_cast<unsigned char>(j & 0xff), static_cast<unsigned char>(j >> 8)}};
+                            shared = true;
+                        }
+                    }
+                    if (shared) continue;
+                }
                 if (IsMLDSAOutputScript(spk)) {
                     // Fast (ML-DSA) input
                     const uint256 program{std::span<const unsigned char>{spk.data() + 2, 32}};
@@ -173,6 +191,8 @@ static RPCMethod pqsignrawtransaction()
                     if (!VerifyScript(mtx.vin[i].scriptSig, spk, &mtx.vin[i].scriptWitness, STANDARD_SCRIPT_VERIFY_FLAGS,
                                       TransactionSignatureChecker(&tx_check, i, coin.out.nValue, MissingDataBehavior::FAIL), &serror)) {
                         complete = false;
+                    } else {
+                        signed_ok[i] = true;
                     }
                     continue;
                 }
@@ -221,6 +241,8 @@ static RPCMethod pqsignrawtransaction()
                 if (!VerifyScript(mtx.vin[i].scriptSig, spk, &mtx.vin[i].scriptWitness, STANDARD_SCRIPT_VERIFY_FLAGS,
                                   TransactionSignatureChecker(&tx_check, i, coin.out.nValue, MissingDataBehavior::FAIL), &serror)) {
                     complete = false;
+                } else {
+                    signed_ok[i] = true;
                 }
             }
             for (auto& sk : sks) memory_cleanse(sk.data(), sk.size());
@@ -261,6 +283,204 @@ static RPCMethod getcanaryinfo()
                 o.pushKV("scriptPubKey", HexStr(scripts[i]));
                 r.push_back(std::move(o));
             }
+            return r;
+        },
+    };
+}
+
+static UniValue SplitToJSON(const std::optional<QuidSplitInfo>& info, const CChain& chain) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+{
+    UniValue o(UniValue::VOBJ);
+    o.pushKV("split", info.has_value());
+    if (!info) return o;
+    o.pushKV("other_tip", info->tip->GetBlockHash().GetHex());
+    o.pushKV("other_height", info->tip->nHeight);
+    o.pushKV("our_height", chain.Height());
+    o.pushKV("fork_height", info->fork->nHeight);
+    o.pushKV("blocks_to_undo", info->undo);
+    o.pushKV("blocks_to_add", info->add);
+    o.pushKV("work_ratio", info->work_ratio);
+    o.pushKV("ahead_seconds", info->since > 0 ? TicksSinceEpoch<std::chrono::seconds>(NodeClock::now()) - info->since : 0);
+    o.pushKV("switch_offered", info->ready);
+    o.pushKV("switching", info->switching);
+    std::string msg;
+    if (info->switching) {
+        msg = strprintf("Switching: now at height %d, other chain at %d.", chain.Height(), info->tip->nHeight);
+    } else if (info->ready) {
+        msg = strprintf("Another chain has %.1fx more work and has led for 6+ hours. Switching undoes %d blocks; payments in them go back to waiting.", info->work_ratio, info->undo);
+    } else {
+        msg = "A competing chain exists but has not had 4x more work for 6 hours. No action needed.";
+    }
+    o.pushKV("message", msg);
+    return o;
+}
+
+static RPCMethod getchainsplit()
+{
+    return RPCMethod{
+        "getchainsplit",
+        "Show whether this node set aside a competing chain with more work (a chain split). The Switch button "
+        "(switchchain) is offered only when the other chain has at least 4x our work since the split AND has kept "
+        "that lead for 6 hours. Switching is never automatic.\n",
+        {},
+        RPCResult{RPCResult::Type::ANY, "", "object: split (bool), other_tip, other_height, our_height, fork_height, blocks_to_undo, blocks_to_add, work_ratio, ahead_seconds, switch_offered, switching, message"},
+        RPCExamples{HelpExampleCli("getchainsplit", "")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            ChainstateManager& chainman{EnsureAnyChainman(request.context)};
+            LOCK(cs_main);
+            return SplitToJSON(QuidFindSplit(chainman), chainman.ActiveChain());
+        },
+    };
+}
+
+static RPCMethod switchchain()
+{
+    return RPCMethod{
+        "switchchain",
+        "The Switch button: move this node to the competing chain shown by getchainsplit (or to the chain ending in "
+        "the given block), even if that undoes more blocks than the normal limits allow. Only do this if you are sure "
+        "it is the right chain (check BitcoinTalk, other nodes, explorers). Payments in undone blocks go back to waiting.\n",
+        {
+            {"blockhash", RPCArg::Type::STR_HEX, RPCArg::Optional::OMITTED, "tip of the chain to switch to (default: the one getchainsplit shows)"},
+        },
+        RPCResult{RPCResult::Type::ANY, "", "same as getchainsplit, after the switch, plus height and tip"},
+        RPCExamples{HelpExampleCli("switchchain", "")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            ChainstateManager& chainman{EnsureAnyChainman(request.context)};
+            const CBlockIndex* target{nullptr};
+            {
+                LOCK(cs_main);
+                if (!request.params[0].isNull()) {
+                    target = chainman.m_blockman.LookupBlockIndex(ParseHashV(request.params[0], "blockhash"));
+                    if (!target) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Block not found");
+                } else {
+                    const auto info{QuidFindSplit(chainman)};
+                    if (!info) throw JSONRPCError(RPC_MISC_ERROR, "No competing chain with more work is known");
+                    target = info->tip;
+                }
+            }
+            if (!QuidSwitchTo(chainman, target)) throw JSONRPCError(RPC_MISC_ERROR, "Switch did not finish (blocks may still be downloading; it continues as they arrive). Check getchainsplit.");
+            LOCK(cs_main);
+            UniValue r{SplitToJSON(QuidFindSplit(chainman), chainman.ActiveChain())};
+            r.pushKV("height", chainman.ActiveChain().Height());
+            r.pushKV("tip", chainman.ActiveChain().Tip()->GetBlockHash().GetHex());
+            return r;
+        },
+    };
+}
+
+static RPCMethod readdata()
+{
+    return RPCMethod{
+        "readdata",
+        "Read the data (text, fingerprint, node announcement) saved in a transaction. Needs -txindex=1 unless the transaction is still waiting.\n",
+        {{"txid", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "the transaction id"}},
+        RPCResult{RPCResult::Type::ARR, "", "", {{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR, "text", "the data as text"},
+            {RPCResult::Type::STR_HEX, "hex", "the data as hex (a fingerprint is shown here)"}}}}},
+        RPCExamples{HelpExampleCli("readdata", "<txid>")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            const node::NodeContext& node{EnsureAnyNodeContext(request.context)};
+            ChainstateManager& chainman{EnsureChainman(node)};
+            if (g_txindex) g_txindex->BlockUntilSyncedToCurrentChain();
+            uint256 hash_block;
+            const CTransactionRef tx{node::GetTransaction(nullptr, node.mempool.get(), Txid::FromUint256(ParseHashV(request.params[0], "txid")), chainman.m_blockman, hash_block)};
+            if (!tx) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Transaction not found. Start the node with -txindex=1 (or put txindex=1 in quidcoin.conf).");
+            UniValue r(UniValue::VARR);
+            for (const CTxOut& o : tx->vout) {
+                const CScript& spk{o.scriptPubKey};
+                if (spk.empty() || spk[0] != OP_RETURN) continue;
+                CScript::const_iterator pc{spk.begin() + 1};
+                opcodetype op;
+                std::vector<unsigned char> push, all;
+                while (spk.GetOp(pc, op, push)) all.insert(all.end(), push.begin(), push.end());
+                UniValue e(UniValue::VOBJ);
+                e.pushKV("text", std::string(all.begin(), all.end()));
+                e.pushKV("hex", HexStr(all));
+                r.push_back(std::move(e));
+            }
+            return r;
+        },
+    };
+}
+
+static RPCMethod checkstamp()
+{
+    return RPCMethod{
+        "checkstamp",
+        "Check a file against a timestamp transaction (made with stampfile, senddata or the wallet window). "
+        "For a private stamp give the .qdcsalt file too. Needs -txindex=1 unless the transaction is still waiting.\n",
+        {
+            {"path", RPCArg::Type::STR, RPCArg::Optional::NO, "full path of the file"},
+            {"txid", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "the timestamp transaction id"},
+            {"saltfile", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "the .qdcsalt file (private stamps only)"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::BOOL, "match", "true if the transaction holds this file's fingerprint"},
+            {RPCResult::Type::STR_HEX, "fingerprint", "the file's fingerprint"},
+            {RPCResult::Type::NUM_TIME, "blocktime", /*optional=*/true, "time of the block that holds it"},
+            {RPCResult::Type::NUM, "height", /*optional=*/true, "height of that block"},
+            {RPCResult::Type::STR, "message", "plain answer"}}},
+        RPCExamples{HelpExampleCli("checkstamp", "C:\\docs\\contract.pdf <txid>")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            const node::NodeContext& node{EnsureAnyNodeContext(request.context)};
+            ChainstateManager& chainman{EnsureChainman(node)};
+            std::vector<unsigned char> salt;
+            if (!request.params[2].isNull()) {
+                std::ifstream sf{static_cast<const std::filesystem::path&>(fs::u8path(request.params[2].get_str()))};
+                if (!sf) throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot read the salt file");
+                std::string line;
+                while (std::getline(sf, line)) {
+                    line = util::TrimString(line);
+                    if (line.starts_with("salt:")) {
+                        const std::string hex{util::TrimString(line.substr(5))};
+                        if (hex.size() == 64 && IsHex(hex)) salt = ParseHex(hex);
+                    }
+                }
+                if (salt.empty()) throw JSONRPCError(RPC_INVALID_PARAMETER, "No salt in the salt file");
+            }
+            std::ifstream f{static_cast<const std::filesystem::path&>(fs::u8path(request.params[0].get_str())), std::ios::binary};
+            if (!f) throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot read the file");
+            CSHA256 h;
+            h.Write(salt.data(), salt.size());
+            std::vector<char> buf(1 << 20);
+            while (f) {
+                f.read(buf.data(), buf.size());
+                h.Write(reinterpret_cast<const unsigned char*>(buf.data()), f.gcount());
+            }
+            unsigned char out[32];
+            h.Finalize(out);
+            const std::vector<unsigned char> fp(out, out + 32);
+            if (g_txindex) g_txindex->BlockUntilSyncedToCurrentChain();
+            uint256 hash_block;
+            const CTransactionRef tx{node::GetTransaction(nullptr, node.mempool.get(), Txid::FromUint256(ParseHashV(request.params[1], "txid")), chainman.m_blockman, hash_block)};
+            if (!tx) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Transaction not found. Start the node with -txindex=1 (or put txindex=1 in quidcoin.conf).");
+            bool match{false};
+            for (const CTxOut& o : tx->vout) {
+                const CScript& spk{o.scriptPubKey};
+                if (spk.empty() || spk[0] != OP_RETURN) continue;
+                CScript::const_iterator pc{spk.begin() + 1};
+                opcodetype op;
+                std::vector<unsigned char> push, all;
+                while (spk.GetOp(pc, op, push)) all.insert(all.end(), push.begin(), push.end());
+                if (all == fp) match = true;
+            }
+            UniValue r(UniValue::VOBJ);
+            r.pushKV("match", match);
+            r.pushKV("fingerprint", HexStr(fp));
+            std::string msg{match ? "MATCH" : (salt.empty() ? "NO MATCH (for a private stamp, give the .qdcsalt file too)" : "NO MATCH")};
+            if (match) {
+                LOCK(cs_main);
+                const CBlockIndex* bi{hash_block.IsNull() ? nullptr : chainman.m_blockman.LookupBlockIndex(hash_block)};
+                if (bi) {
+                    r.pushKV("blocktime", bi->GetBlockTime());
+                    r.pushKV("height", bi->nHeight);
+                    msg += strprintf(": this file existed at block %d (%s)", bi->nHeight, FormatISO8601DateTime(bi->GetBlockTime()));
+                } else {
+                    msg += ", but the transaction is not in a block yet";
+                }
+            }
+            r.pushKV("message", msg);
             return r;
         },
     };
@@ -401,6 +621,10 @@ void RegisterPQRPCCommands(CRPCTable& t)
         {"quidcoin", &pqsignrawtransaction},
         {"quidcoin", &getcanaryinfo},
         {"quidcoin", &sweepkeyfile},
+        {"quidcoin", &getchainsplit},
+        {"quidcoin", &switchchain},
+        {"quidcoin", &checkstamp},
+        {"quidcoin", &readdata},
     };
     for (const auto& c : commands) t.appendCommand(c.name, &c);
 }

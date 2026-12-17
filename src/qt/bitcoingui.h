@@ -143,6 +143,8 @@ private:
     QAction* signMessageAction = nullptr;
     QAction* m_quid_tools_action = nullptr;
     QAction* m_explorer_action = nullptr;
+    QAction* m_quid_network_action = nullptr;
+    QObject* m_split_watcher = nullptr;
     QDialog* m_explorer = nullptr;
     QAction* verifyMessageAction = nullptr;
     QAction* m_load_psbt_action = nullptr;

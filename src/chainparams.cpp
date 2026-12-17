@@ -123,6 +123,7 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
     if (HasTestOption(args, "slowstart")) options.slowstart = true;
     if (HasTestOption(args, "emergency")) options.emergency = true;
     if (HasTestOption(args, "fork")) options.fork = true;
+    if (HasTestOption(args, "fork4444")) options.fork4444 = true;
     if (HasTestOption(args, "mldsacanary")) options.mldsacanary = true;
 
     HandleDeploymentArgs(args, options.dep_opts);

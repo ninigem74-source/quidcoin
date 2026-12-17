@@ -832,6 +832,10 @@ bool FinalizeAndExtractPSBT(PartiallySignedTransaction& psbtx, CMutableTransacti
         result.vin[i].scriptSig = psbtx.inputs[i].final_script_sig;
         result.vin[i].scriptWitness = psbtx.inputs[i].final_script_witness;
     }
+    // Quidcoin block-5555 update: one signature per address (later inputs of the same address point to the first).
+    std::vector<CScript> spent;
+    for (const PSBTInput& in : psbtx.inputs) spent.push_back(in.witness_utxo.scriptPubKey);
+    QuidShareSignatures(result, spent);
     return true;
 }
 

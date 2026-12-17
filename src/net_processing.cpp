@@ -2203,6 +2203,35 @@ void PeerManagerImpl::BlockConnected(
     // helping us do background IBD as having a stale tip.
     m_last_tip_update = GetTime<std::chrono::seconds>();
 
+    // Quidcoin on-chain node announcements: a data output "qdcnode:<address>:<port>" (paid with the data fee)
+    // tells every node about a reachable node. Only announcements from the last 30 days are used.
+    if (pindex && pindex->GetBlockTime() > GetTime() - 30 * 24 * 60 * 60) {
+        std::vector<CAddress> found;
+        for (const auto& tx : pblock->vtx) {
+            if (tx->IsCoinBase()) continue;
+            for (const CTxOut& out : tx->vout) {
+                const CScript& spk{out.scriptPubKey};
+                if (spk.size() < 10 || spk[0] != OP_RETURN) continue;
+                CScript::const_iterator pc{spk.begin() + 1};
+                opcodetype op;
+                std::vector<unsigned char> push, all;
+                while (spk.GetOp(pc, op, push)) all.insert(all.end(), push.begin(), push.end());
+                const std::string text(all.begin(), all.end());
+                static constexpr std::string_view PREFIX{"qdcnode:"};
+                if (!text.starts_with(PREFIX) || text.size() > 120) continue;
+                const std::optional<CService> svc{Lookup(text.substr(PREFIX.size()), Params().GetDefaultPort(), /*fAllowLookup=*/false)};
+                if (!svc || !svc->IsValid() || !svc->IsRoutable()) continue;
+                CAddress addr{*svc, ServiceFlags(NODE_NETWORK | NODE_WITNESS)};
+                addr.nTime = NodeSeconds{std::chrono::seconds{pindex->GetBlockTime()}};
+                found.push_back(addr);
+            }
+        }
+        if (!found.empty()) {
+            const size_t added{m_addrman.Add(found, found.front(), /*time_penalty=*/0h) ? found.size() : 0};
+            LogInfo("Node announcements in block %d: %d address(es), %d new", pindex->nHeight, found.size(), added);
+        }
+    }
+
     // In case the dynamic timeout was doubled once or more, reduce it slowly back to its default value
     auto stalling_timeout = m_block_stalling_timeout.load();
     Assume(stalling_timeout >= BLOCK_STALLING_TIMEOUT_DEFAULT);

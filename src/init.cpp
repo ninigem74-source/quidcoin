@@ -150,6 +150,8 @@
 using common::InvalidPortErrMsg;
 using common::ResolveErrMsg;
 
+static constexpr const char* DEFAULT_QUID_NETWORK{"tor"}; // Quidcoin: -network default
+
 using node::ApplyArgsManOptions;
 using node::BlockManager;
 using node::CalculateCacheSizes;
@@ -630,6 +632,11 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-peertimeout=<n>", strprintf("Specify a p2p connection timeout delay in seconds. After connecting to a peer, wait this amount of time before considering disconnection based on inactivity (minimum: 1, default: %d)", DEFAULT_PEER_CONNECT_TIMEOUT), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::CONNECTION);
     argsman.AddArg("-torcontrol=<ip>:<port>", strprintf("Tor control host and port to use if onion listening enabled (default: %s). If no port is specified, the default port of %i will be used.", DEFAULT_TOR_CONTROL, DEFAULT_TOR_CONTROL_PORT), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-torpassword=<pass>", "Tor control port password (default: empty)", ArgsManager::ALLOW_ANY | ArgsManager::SENSITIVE, OptionsCategory::CONNECTION);
+    argsman.AddArg("-network=<tor|clearnet|both>", strprintf("How this node connects (default: %s). tor: private (your home IP address stays hidden) but slower; needs Tor at 127.0.0.1:9050. "
+                   "clearnet: normal internet, faster, but other nodes see your home IP address. both: clearnet plus .onion nodes through Tor. "
+                   "Every node also serves as a seed for others on what it uses. Settings like -proxy, -onlynet or -bind override it.", DEFAULT_QUID_NETWORK),
+                   ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
+    argsman.AddArg("-adddnsseed=<host>", "Also ask this DNS seed for node addresses (can be used more than once). Anyone may run a Quidcoin DNS seed.", ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-natpmp", strprintf("Use PCP or NAT-PMP to map the listening port (default: %u)", DEFAULT_NATPMP), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-whitebind=<[permissions@]addr>", "Bind to the given address and add permission flags to the peers connecting to it. "
         "Use [host]:port notation for IPv6. Allowed permissions: " + Join(NET_PERMISSIONS_DOC, ", ") + ". "
@@ -809,6 +816,28 @@ static bool AppInitServers(NodeContext& node)
 // Parameter interaction based on rules
 void InitParameterInteraction(ArgsManager& args)
 {
+    // Quidcoin -network: one simple choice for how this node reaches others. Settings the user gives
+    // directly (-proxy, -onlynet, -bind, ...) always win; -network only fills in the rest.
+    //   tor      (default) everything over Tor at 127.0.0.1:9050; this node is a seed at its own .onion
+    //            address and listens on 127.0.0.1 only, so the home IP address is never shown. Slower.
+    //   clearnet normal internet (IPv4/IPv6), no Tor. Faster, but other nodes see your home IP address.
+    //   both     clearnet, plus .onion nodes through Tor (needs Tor running). Seeds on both.
+    const std::string network{ToLower(args.GetArg("-network", DEFAULT_QUID_NETWORK))};
+    if (network == "tor") {
+        if (args.SoftSetArg("-proxy", "127.0.0.1:9050")) LogInfo("parameter interaction: -network=tor -> setting -proxy=127.0.0.1:9050");
+        if (args.SoftSetArg("-onlynet", "onion")) LogInfo("parameter interaction: -network=tor -> setting -onlynet=onion");
+        if (args.GetArgs("-bind").empty() && args.GetBoolArg("-listen", true) && args.SoftSetArg("-bind", "127.0.0.1")) LogInfo("parameter interaction: -network=tor -> setting -bind=127.0.0.1 (no clearnet listening)");
+        args.SoftSetBoolArg("-discover", false);
+        args.SoftSetBoolArg("-dnsseed", false);
+    } else if (network == "clearnet") {
+        args.SoftSetBoolArg("-listen", true);
+        args.SoftSetBoolArg("-listenonion", false);
+        args.SoftSetBoolArg("-natpmp", true);
+    } else if (network == "both") {
+        if (args.SoftSetArg("-onion", "127.0.0.1:9050")) LogInfo("parameter interaction: -network=both -> setting -onion=127.0.0.1:9050 (Tor for .onion nodes only)");
+        args.SoftSetBoolArg("-listen", true);
+        args.SoftSetBoolArg("-natpmp", true);
+    }
     // when specifying an explicit binding address, you want to listen on it
     // even when -connect or -proxy is specified
     if (!args.GetArgs("-bind").empty()) {
@@ -1153,6 +1182,13 @@ bool AppInitParameterInteraction(const ArgsManager& args)
 
     if (num_p2p_max_connections < user_p2p_max_connections)
         InitWarning(strprintf(_("Reducing -maxconnections from %d to %d, because of system limitations."), user_p2p_max_connections, num_p2p_max_connections));
+
+    {
+        const std::string network{ToLower(args.GetArg("-network", DEFAULT_QUID_NETWORK))};
+        if (network != "tor" && network != "clearnet" && network != "both") {
+            return InitError(Untranslated(strprintf("-network must be tor, clearnet or both (got '%s')", network)));
+        }
+    }
 
     // ********************************************************* Step 3: parameter-to-internal-flags
     if (auto result{init::SetLoggingCategories(args)}; !result) return InitError(util::ErrorString(result));

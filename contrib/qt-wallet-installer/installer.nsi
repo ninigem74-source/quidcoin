@@ -7,15 +7,15 @@ OutFile "Quidcoin-Wallet-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Quidcoin Wallet"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "0.3.3.0"
+VIProductVersion "0.4.0.0"
 VIAddVersionKey "ProductName" "Quidcoin Wallet"
 VIAddVersionKey "FileDescription" "Quidcoin Wallet setup"
-VIAddVersionKey "FileVersion" "0.3.3"
+VIAddVersionKey "FileVersion" "0.4.0"
 VIAddVersionKey "LegalCopyright" "MIT licence, the Quidcoin developers"
 !define MUI_ICON "quidcoin.ico"
 !define MUI_UNICON "quidcoin.ico"
 !define MUI_WELCOMEPAGE_TITLE "Quidcoin Wallet"
-!define MUI_WELCOMEPAGE_TEXT "Under development. Built with AI assistance. No guarantees.$\r$\n$\r$\nThis installs the Quidcoin wallet with its own Tor. It runs a full Quidcoin node on this computer and connects only over Tor.$\r$\n$\r$\nYour wallet and keys stay on this computer, in %APPDATA%\Quidcoin-Wallet. Back them up. Nobody can recover lost keys."
+!define MUI_WELCOMEPAGE_TEXT "Under development. Built with AI assistance. No guarantees.$\r$\n$\r$\nThis installs the Quidcoin wallet with its own Tor. It runs a full Quidcoin node on this computer and connects over Tor (you can choose clearnet in File > Network and sharing).$\r$\n$\r$\nYour wallet and keys stay on this computer, in %APPDATA%\Quidcoin-Wallet. Back them up. Nobody can recover lost keys."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Quidcoin Wallet.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start Quidcoin Wallet"
 !insertmacro MUI_PAGE_WELCOME
@@ -54,7 +54,7 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayName" "Quidcoin Wallet"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayIcon" "$INSTDIR\Quidcoin Wallet.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayVersion" "0.3.3"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayVersion" "0.4.0"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "NoRepair" 1
 SectionEnd

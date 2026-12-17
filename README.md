@@ -1,6 +1,6 @@
 # Quidcoin (QDC)
 
-**Update your wallet to 0.3.3:** new **Private** file timestamps (a secret salt, so short or guessable files such as sealed bids cannot be guessed from the chain). [Download](release-files/Quidcoin-Wallet-Setup.exe)
+**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node programs for Windows, Linux and ARM64 are being added to release-files now. Wallet 0.4 follows soon; keep using wallet 0.3.3 until then.
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
@@ -9,12 +9,12 @@ Whitepaper: [WHITEPAPER.md](WHITEPAPER.md)
 * 5-minute blocks; total supply just under 111,000,000 QDC; reward 21.14285714 QDC after a 1,000-block slow start, × 2/3 every 1,750,000 blocks.
 * Mining: RandomX (CPU), and from block 3000 also SHA-256d (e.g. Bitaxe). Each has its own difficulty, adjusted every block.
 * Post-quantum signatures only: SLH-DSA (NIST FIPS 205, Vault addresses qd1z) and, from block 3000, ML-DSA-65 (FIPS 204, Fast addresses qd1r).
-* No premine, no admin keys, no hard-coded seed nodes. Connect with `addnode=<ip>:27333`, or over Tor (below).
+* No premine, no admin keys. From 0.4 the node uses Tor by default and knows two seed nodes (see [SEEDS.md](SEEDS.md)); clearnet is your choice (`network=clearnet`).
 * Genesis block: d350adfc44d3cc5fb0279f41a798d7d1cf88165c440d15c3ae734a3f90bc75b7
 
 Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (build it yourself on macOS), and a short manual. Check every download against SHA256SUMS.txt.
 
-The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 3000 update).
+The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 5555 update).
 
 ## Wallet tools (real-life uses)
 
@@ -31,6 +31,39 @@ In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for 
 | **Mining addresses** | Mine each block to a new address of this wallet | Choose how many > Make and save the list > start the node with `-mineaddressfile=<list>` |
 
 Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (about 7 QDC today) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
+
+## Update before block 5555 (hard fork)
+
+Who must update: **everyone who runs a node, a wallet or a miner** (RandomX or SHA-256 / Bitaxe). An old node stops following the chain at block 5555. Your coins, keys, addresses, supply and reward schedule do not change. How to update, step by step (wallet, PowerShell node, Linux, phone): `release-files/Quidcoin-Update-5555-Manual.txt`.
+
+**Old clearnet nodes:** 0.4 uses Tor by default. If you run a node without Tor and want to keep it that way, add `network=clearnet` to quidcoin.conf before you start 0.4. Nodes that already set `proxy=`, `onlynet=` or `bind=` keep their own settings.
+
+What changes at block 5555, and why:
+
+| Change | Why (facts) |
+|---|---|
+| **Data fee in 100-byte steps** (same rate: 1/3 of the block reward per 10,000 bytes) | Before, the fee was rounded up to whole 10,000-byte steps. A file fingerprint is about 40 bytes but paid like 10,000 bytes: about 7 QDC. Now it pays about 0.07 QDC. Big texts pay the same as before. |
+| **Data fee shared by the next 10 blocks** (1/10 each); the block that includes the data gets none | Before, the whole fee went to the next block. A miner with 30% of the hashrate mines the next block 30% of the time and gets its own fee back. Getting all 10 next blocks with 30% happens 0.0006% of the time (0.3^10), so free data for miners is no longer practical. |
+| **Every payment pays a minimum fee by size** (1 satoshi per virtual byte) | Before, a payment could pay no fee at all inside a miner's own block, so a miner could fill blocks with free junk that every node must store forever. A normal 1-input Vault payment now pays under 0.0001 QDC. |
+| **Fast → Vault rescue fee is capped** (size part at most 1,000 satoshi) if canary C4 shows ML-DSA is broken | After a break, Fast (qd1r) coins may only move to Vault (qd1z). Fees may jump then, and the cap keeps the rescue cheap for everyone. |
+| **One signature per address per payment** | A Vault signature (SLH-DSA-256s, FIPS 205) is 29,792 bytes. Spending 10 coins from one address needed 10 signatures (~298 KB); now it needs 1 (~30 KB), about 90% smaller and cheaper. It is safe because the signature already signs the whole payment, every input included. |
+| **At most 3 SHA-256 blocks in a row**, then a RandomX block must come. The limit pauses if no RandomX block came for 2 hours | Bitcoin's SHA-256 network is over 500 EH/s; a Bitaxe does about 1 TH/s. One rented SHA farm can out-mine all Quidcoin SHA miners and take long runs of blocks. With the limit, CPU miners keep a place in every 4 blocks. The 2-hour pause means the chain never stops if CPU mining stops. |
+
+Unchanged: the 100-block reorg limit and the 2-hour emergency difficulty rule.
+
+Node changes in 0.4 (no fork, each node decides for itself):
+
+| Change | Why (facts) |
+|---|---|
+| **A hidden chain costs more the deeper it reaches**: x2 at 10 blocks deep, x8 at 50 | Attacks that rewrite history (51% and selfish mining) mine a chain in secret and publish it late. Honest chains rarely split more than 1-2 blocks deep, so deep surprises are suspicious. |
+| **Late blocks count less**, per mining kind | A block your node first sees more than 2 minutes after its rival chain already had that height was probably held back. |
+| **Switch button** when another chain has at least 4x more work for 6 hours | With the 100-block limit, a node that was offline or attacked can stay on the wrong side. The node never switches by itself; you see a warning and press Switch. The 4x / 6 hours limits stop a quick fake chain from tricking you. Command line: `getchainsplit`, `switchchain`. |
+| **Tor by default**; choose `network=tor`, `clearnet` or `both` | On clearnet every peer sees your home IP address. Over Tor they see only an .onion address. Clearnet is faster to connect and simpler if you don't need that. |
+| **Two seed nodes built in** (Tor), plus [SEEDS.md](SEEDS.md), DNS seeds anyone can add (`adddnsseed=`), and node announcements on the chain (`qdcnode:ADDRESS`) | Before, a new node knew no other node, and users had to copy an address by hand. The seeds are used only to find the first peers; after that a node learns others by itself. |
+| **Wallet: File > Network and sharing** (Tor or clearnet, your node link + QR, add a node) | Sharing your node helps others join without any central server. |
+| **New commands for people without the wallet app**: `senddata`, `readdata`, `stampfile`, `checkstamp`, `sendtimelocked` | Every wallet tool now also works from PowerShell or a terminal. Examples are in the guide. |
+
+Not changed: supply, reward, block time, signatures, addresses. Lite Vault (smaller SLH-DSA-128s) is not in this update.
 
 ## Update before block 3000 (hard fork)
 

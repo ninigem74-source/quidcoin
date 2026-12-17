@@ -235,6 +235,17 @@ private:
             if (!logged.exchange(true)) LogInfo("Stratum: SHA-256d mining starts at block %d; waiting", chainman.GetConsensus().nQuidForkHeight);
             return false;
         }
+        {
+            // block-5555 update: at most 3 SHA-256 blocks in a row (unless RandomX has been silent for 2 hours).
+            LOCK(cs_main);
+            const CBlockIndex* tip{chainman.ActiveChain().Tip()};
+            if (next_height >= chainman.GetConsensus().nQuid4444Height &&
+                !QuidShaStreakAllowed(tip, std::max<int64_t>(GetTime(), tip->GetMedianTimePast() + 1), chainman.GetConsensus())) {
+                static std::atomic<int> last_logged{0};
+                if (last_logged.exchange(next_height) != next_height) LogInfo("Stratum: 3 SHA-256 blocks in a row; waiting for a RandomX block (block %d)", next_height);
+                return false;
+            }
+        }
         const CScript payout{m_worker_payout ? *m_worker_payout : m_payouts[size_t(next_height - 1) % m_payouts.size()]};
         BlockCreateOptions opts{.sha256d = true, .coinbase_output_script = payout};
         std::unique_ptr<interfaces::BlockTemplate> tmpl{m_node.mining->createNewBlock(opts, /*cooldown=*/false)};

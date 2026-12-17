@@ -43,9 +43,11 @@
 #include <crypto/sha256.h>
 #include <crypto/sha512.h>
 #include <script/pqsig.h>
+#include <consensus/powalgo.h>
 #include <consensus/quidtext.h>
 #include <script/script.h>
 #include <script/sigcache.h>
+#include <script/sign.h>
 #include <signet.h>
 #include <tinyformat.h>
 #include <txdb.h>
@@ -916,12 +918,14 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
             if (GetTransactionWeight(tx) > 400'000) return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "tx-size");
         } else {
             if (text > QUID_TEXT_MAX_BYTES) return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-text-size", "more than 1,000,000 bytes of text");
-            const CAmount text_fee{QuidTextFee(text, next_height, qparams)};
-            if (ws.m_base_fees < text_fee) {
-                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-text-fee",
-                                     strprintf("text needs a fee of %s QDC (1/3 of the block reward per 10,000 bytes), fee is %s", FormatMoney(text_fee), FormatMoney(ws.m_base_fees)));
+            const bool broken{QuidMLDSABroken(m_active_chainstate.m_chain.Tip())};
+            CAmount text_fee{0};
+            const CAmount need{QuidRequiredFee(tx, m_view, next_height, qparams, broken, &text_fee)};
+            if (ws.m_base_fees < need) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, text_fee > 0 ? "bad-txns-text-fee" : "bad-txns-fee-too-low",
+                                     strprintf("needs a fee of %s QDC (data fee %s + size fee), fee is %s", FormatMoney(need), FormatMoney(text_fee), FormatMoney(ws.m_base_fees)));
             }
-            if (QuidMLDSABroken(m_active_chainstate.m_chain.Tip()) && !QuidCheckMLDSABroken(tx, m_view, state)) return false;
+            if (broken && !QuidCheckMLDSABroken(tx, m_view, state)) return false;
         }
     }
 
@@ -2311,6 +2315,11 @@ script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags |= SCRIPT_VERIFY_NULLDUMMY;
     }
 
+    // Quidcoin block-5555 update: one signature per address per transaction.
+    if (block_index.nHeight >= consensusparams.nQuid4444Height) {
+        flags |= SCRIPT_VERIFY_QUID_SHARED_SIG;
+    }
+
     return flags;
 }
 
@@ -2576,10 +2585,11 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             }
             nFees += txfee;
             if (quid_fork) {
-                const CAmount text_fee{QuidTextFee(QuidTextBytes(tx), pindex->nHeight, params.GetConsensus())};
-                if (txfee < text_fee) {
-                    state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-text-fee",
-                                  strprintf("transaction %s pays fee %d, its text needs %d", tx.GetHash().ToString(), txfee, text_fee));
+                CAmount text_fee{0};
+                const CAmount need{QuidRequiredFee(tx, view, pindex->nHeight, params.GetConsensus(), mldsa_broken_before, &text_fee)};
+                if (txfee < need) {
+                    state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, text_fee > 0 ? "bad-txns-text-fee" : "bad-txns-fee-too-low",
+                                  strprintf("transaction %s pays fee %d, it needs %d (data fee %d)", tx.GetHash().ToString(), txfee, need, text_fee));
                     break;
                 }
                 text_fees_here += text_fee;
@@ -2994,6 +3004,9 @@ void Chainstate::UpdateTip(const CBlockIndex* pindexNew)
 {
     AssertLockHeld(::cs_main);
     const auto& coins_tip = this->CoinsTip();
+    if (this == &m_chainman.ActiveChainstate()) {
+        g_quid_shared_sig = pindexNew->nHeight + 1 >= m_chainman.GetConsensus().nQuid4444Height;
+    }
 
     // The remainder of the function isn't relevant if we are not acting on
     // the active chainstate, so return if need be.
@@ -3265,6 +3278,97 @@ static int64_t FirstSeen(const CBlockIndex* p) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
     return it == g_first_seen.end() ? 0 : it->second;
 }
 
+//! Quidcoin: the chain the user chose with the Switch button (switchchain); its branch skips the defences above.
+static const CBlockIndex* g_switch_target GUARDED_BY(cs_main){nullptr};
+static bool IsSwitchTarget(const CBlockIndex* pindex) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+{
+    if (!g_switch_target || !pindex) return false;
+    return pindex->GetAncestor(g_switch_target->nHeight) == g_switch_target || g_switch_target->GetAncestor(pindex->nHeight) == pindex;
+}
+//! When each split branch (by its first block) first had >= 4x our work since the fork.
+static std::map<const CBlockIndex*, int64_t> g_split_since GUARDED_BY(cs_main);
+
+std::optional<QuidSplitInfo> QuidFindSplit(ChainstateManager& chainman)
+{
+    AssertLockHeld(cs_main);
+    const CChain& chain{chainman.ActiveChain()};
+    if (!chain.Tip() || chainman.IsInitialBlockDownload()) return std::nullopt;
+    std::vector<const CBlockIndex*> tips{g_parked.begin(), g_parked.end()};
+    if (chainman.m_best_header) tips.push_back(chainman.m_best_header);
+    if (g_switch_target) tips.push_back(g_switch_target);
+    std::optional<QuidSplitInfo> best;
+    const int64_t now{TicksSinceEpoch<std::chrono::seconds>(NodeClock::now())};
+    // One entry per branch (by its first block): the branch's best-work tip.
+    std::map<const CBlockIndex*, const CBlockIndex*> branches;
+    for (const CBlockIndex* t : tips) {
+        if (!t || chain.Contains(*t) || (t->nStatus & BLOCK_FAILED_VALID)) continue;
+        if (t->nChainWork <= chain.Tip()->nChainWork) continue;
+        const CBlockIndex* fork{chain.FindFork(*t)};
+        if (!fork) continue;
+        const CBlockIndex* root{t->GetAncestor(fork->nHeight + 1)};
+        auto [it, inserted] = branches.emplace(root, t);
+        if (!inserted && t->nChainWork > it->second->nChainWork) it->second = t;
+    }
+    for (const auto& [root, t] : branches) {
+        const CBlockIndex* fork{chain.FindFork(*t)};
+        const arith_uint256 ours{chain.Tip()->nChainWork - fork->nChainWork};
+        const arith_uint256 theirs{t->nChainWork - fork->nChainWork};
+        QuidSplitInfo info;
+        info.tip = t;
+        info.fork = fork;
+        info.undo = chain.Height() - fork->nHeight;
+        info.add = t->nHeight - fork->nHeight;
+        info.work_ratio = ours == 0 ? 1e9 : theirs.getdouble() / ours.getdouble();
+        if (info.work_ratio >= QUID_SWITCH_WORK_RATIO) {
+            auto [it, inserted] = g_split_since.emplace(root, now);
+            info.since = it->second;
+        } else {
+            g_split_since.erase(root);
+        }
+        info.ready = info.since > 0 && now - info.since >= QUID_SWITCH_MIN_SECONDS;
+        if (!best || t->nChainWork > best->tip->nChainWork) best = info;
+    }
+    if (best) best->switching = g_switch_target != nullptr;
+    return best;
+}
+
+bool QuidSwitchTo(ChainstateManager& chainman, const CBlockIndex* target)
+{
+    {
+        LOCK(cs_main);
+        if (!target || (target->nStatus & BLOCK_FAILED_VALID)) return false;
+        g_switch_target = target;
+        Chainstate& cs{chainman.ActiveChainstate()};
+        // Put the set-aside blocks of that branch back as candidates.
+        for (auto it = g_parked.begin(); it != g_parked.end();) {
+            const CBlockIndex* t{*it};
+            if (IsSwitchTarget(t)) {
+                for (const CBlockIndex* p = t; p && !cs.m_chain.Contains(*p); p = p->pprev) {
+                    if (p->HaveNumChainTxs()) cs.setBlockIndexCandidates.insert(const_cast<CBlockIndex*>(p));
+                }
+                it = g_parked.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        LogInfo("Chain switch requested by the user: to %s (height %d)", target->GetBlockHash().ToString(), target->nHeight);
+    }
+    BlockValidationState state;
+    const bool ok{chainman.ActiveChainstate().ActivateBestChain(state)};
+    LOCK(cs_main);
+    if ((g_switch_target && chainman.ActiveChain().Contains(*g_switch_target))) {
+        g_switch_target = nullptr;
+        g_split_since.clear();
+    }
+    return ok && state.IsValid();
+}
+
+bool QuidSwitchInProgress()
+{
+    LOCK(cs_main);
+    return g_switch_target != nullptr;
+}
+
 std::vector<CScript> QuidcoinCanaryScripts()
 {
     auto sha512 = [](const std::string& text) {
@@ -3340,29 +3444,66 @@ bool QuidCheckMLDSABroken(const CTransaction& tx, const CCoinsViewCache& view, T
     return true;
 }
 
+CAmount QuidRequiredFee(const CTransaction& tx, const CCoinsViewCache& view, int height, const Consensus::Params& params, bool mldsa_broken, CAmount* text_fee_out)
+{
+    const CAmount text_fee{QuidTextFee(QuidTextBytes(tx), height, params)};
+    if (text_fee_out) *text_fee_out = text_fee;
+    if (height < params.nQuid4444Height || tx.IsCoinBase()) return text_fee;
+    const int64_t vsize{(GetTransactionWeight(tx) + WITNESS_SCALE_FACTOR - 1) / WITNESS_SCALE_FACTOR};
+    CAmount size_fee{QuidMinSizeFee(vsize, height, params)};
+    if (mldsa_broken) {
+        // ML-DSA emergency: moving Fast coins to Vault pays a small flat fee, not by size.
+        bool spends_fast{false};
+        for (const CTxIn& in : tx.vin) spends_fast |= IsMLDSAOutputScript(view.AccessCoin(in.prevout).out.scriptPubKey);
+        if (spends_fast) size_fee = std::min<CAmount>(size_fee, QUID_ESCAPE_FLAT_FEE);
+    }
+    return text_fee + size_fee;
+}
+
 namespace {
 //! Text fees of recently connected blocks (passed on to the next block's miner), by block hash.
 Mutex g_text_fee_mutex;
 std::map<uint256, CAmount> g_text_fee_cache GUARDED_BY(g_text_fee_mutex);
 } // namespace
 
-CAmount Chainstate::QuidPrevTextFees(const CBlockIndex* prev)
+CAmount Chainstate::QuidBlockTextFeesCached(const CBlockIndex* index)
 {
     const Consensus::Params& params{m_chainman.GetConsensus()};
-    if (!prev || prev->nHeight < params.nQuidForkHeight) return 0;
+    if (!index || index->nHeight < params.nQuidForkHeight) return 0;
     {
         LOCK(g_text_fee_mutex);
-        if (auto it{g_text_fee_cache.find(prev->GetBlockHash())}; it != g_text_fee_cache.end()) return it->second;
+        if (auto it{g_text_fee_cache.find(index->GetBlockHash())}; it != g_text_fee_cache.end()) return it->second;
     }
     CBlock block;
-    if (!m_blockman.ReadBlock(block, *prev)) {
-        throw std::runtime_error(strprintf("Quidcoin: cannot read block %s to find its text fees", prev->GetBlockHash().ToString()));
+    if (!m_blockman.ReadBlock(block, *index)) {
+        throw std::runtime_error(strprintf("Quidcoin: cannot read block %s to find its text fees", index->GetBlockHash().ToString()));
     }
-    const CAmount fees{QuidBlockTextFees(block, prev->nHeight, params)};
+    const CAmount fees{QuidBlockTextFees(block, index->nHeight, params)};
     LOCK(g_text_fee_mutex);
-    if (g_text_fee_cache.size() > 64) g_text_fee_cache.clear();
-    g_text_fee_cache[prev->GetBlockHash()] = fees;
+    if (g_text_fee_cache.size() > 256) g_text_fee_cache.clear();
+    g_text_fee_cache[index->GetBlockHash()] = fees;
     return fees;
+}
+
+CAmount Chainstate::QuidPrevTextFees(const CBlockIndex* prev)
+{
+    // Data fees the miner of the block after `prev` may claim.
+    const Consensus::Params& params{m_chainman.GetConsensus()};
+    if (!prev || prev->nHeight < params.nQuidForkHeight) return 0;
+    const int height{prev->nHeight + 1};
+    if (height < params.nQuid4444Height) return QuidBlockTextFeesCached(prev); // block-3000 rule: all to the next block
+    // Block-5555 rule: one tenth of each of the last 10 blocks' data fees. A block from before the update
+    // passed all its fees to the very next block (the first block of the update), as before.
+    CAmount total{0};
+    const CBlockIndex* b{prev};
+    for (int k = 1; k <= QUID_DATA_FEE_SPREAD_BLOCKS && b && b->nHeight >= params.nQuidForkHeight; ++k, b = b->pprev) {
+        if (b->nHeight < params.nQuid4444Height) {
+            if (k == 1) total += QuidBlockTextFeesCached(b);
+            break;
+        }
+        total += QuidTextFeeShare(QuidBlockTextFeesCached(b), k);
+    }
+    return total;
 }
 
 bool IsBuiltinCanaryScript(const CScript& script)
@@ -3467,36 +3608,48 @@ CBlockIndex* Chainstate::FindMostWorkChain()
         }
         if (fInvalidAncestor) continue;
 
-        // Quidcoin: refuse (node-locally) to undo more than -maxreorgdepth blocks once synced.
+        // Quidcoin chain-switch defences (node-local, not consensus). Once synced, a switch that undoes blocks
+        // must clear three hurdles, unless the user pressed "Switch" for exactly this chain (switchchain):
+        //  1. -maxreorgdepth: never undo more than 100 blocks;
+        //  2. reorg cost curve (like ETC's MESS): the other branch needs f(d) times our branch's work since the
+        //     fork, f(d) = 1 + 0.09 d + 0.001 d^2 (about 2x at 10 blocks deep, 8x at 50);
+        //  3. late-chain penalty, per lane: each of our blocks that the other branch arrived late for (more than
+        //     LATE_BLOCK_GRACE_SECONDS after it) adds that block's own work (RandomX or SHA-256 lane) on top.
         const int64_t max_depth{g_max_reorg_depth.load()};
         const int64_t depth{ReorgDepth(m_chain, pindexNew)};
-        // Quidcoin late-block penalty: if the competing branch showed up late, it needs extra work.
-        if (g_late_penalty.load() && depth > 0 && !m_chainman.IsInitialBlockDownload()) {
+        if (depth > 0 && !m_chainman.IsInitialBlockDownload() && !IsSwitchTarget(pindexNew)) {
             const CBlockIndex* fork{m_chain.FindFork(*pindexNew)};
-            const int64_t branch_seen{FirstSeen(pindexNew->GetAncestor(fork->nHeight + 1))};
-            if (branch_seen > 0) { // unknown (e.g. loaded from disk): no penalty
-                int64_t late{0};
-                for (const CBlockIndex* p = m_chain.Tip(); p && p != fork; p = p->pprev) {
-                    if (FirstSeen(p) + LATE_BLOCK_GRACE_SECONDS < branch_seen) ++late;
-                }
-                const arith_uint256 required{m_chain.Tip()->nChainWork + GetBlockProof(*m_chain.Tip()) * late};
-                if (late > 0 && pindexNew->nChainWork < required) {
-                    LogInfo("Late-block penalty: not switching to %s (height %d) yet: it appeared after %d of our blocks and needs %d extra blocks of work.",
-                            pindexNew->GetBlockHash().ToString(), pindexNew->nHeight, late, late);
-                    ParkBranch(setBlockIndexCandidates, pindexNew, fork);
-                    continue;
+            if (max_depth > 0 && depth > max_depth) {
+                LogWarning("Refusing to switch to chain %s (height %d): it would undo %d blocks, more than -maxreorgdepth=%d. "
+                           "If it is the right chain, use the Switch button (or switchchain).",
+                           pindexNew->GetBlockHash().ToString(), pindexNew->nHeight, depth, max_depth);
+                m_chainman.GetNotifications().warningSet(kernel::Warning::DEEP_REORG_REFUSED,
+                    Untranslated(strprintf("Refused a chain switch that would undo %d blocks (limit %d). Possible attack or long network split; check your peers.", depth, max_depth)));
+                ParkBranch(setBlockIndexCandidates, pindexNew, fork);
+                continue;
+            }
+            const arith_uint256 ours{m_chain.Tip()->nChainWork - fork->nChainWork};
+            const arith_uint256 theirs{pindexNew->nChainWork - fork->nChainWork};
+            arith_uint256 required{ours * uint64_t(1000 + 90 * depth + depth * depth) / 1000};
+            int64_t late{0};
+            if (g_late_penalty.load()) {
+                const int64_t branch_seen{FirstSeen(pindexNew->GetAncestor(fork->nHeight + 1))};
+                if (branch_seen > 0) { // unknown (e.g. loaded from disk): no penalty
+                    for (const CBlockIndex* p = m_chain.Tip(); p && p != fork; p = p->pprev) {
+                        if (FirstSeen(p) + LATE_BLOCK_GRACE_SECONDS < branch_seen) {
+                            ++late;
+                            required += p->nChainWork - p->pprev->nChainWork; // this block's own lane work
+                        }
+                    }
                 }
             }
-        }
-        if (max_depth > 0 && depth > max_depth && !m_chainman.IsInitialBlockDownload()) {
-            const CBlockIndex* fork{m_chain.FindFork(*pindexNew)};
-            LogWarning("Refusing to switch to chain %s (height %d): it would undo %d blocks, more than -maxreorgdepth=%d. "
-                       "If you trust that chain, restart once with -maxreorgdepth=0.",
-                       pindexNew->GetBlockHash().ToString(), pindexNew->nHeight, depth, max_depth);
-            m_chainman.GetNotifications().warningSet(kernel::Warning::DEEP_REORG_REFUSED,
-                Untranslated(strprintf("Refused a chain switch that would undo %d blocks (limit %d). Possible attack or long network split; check your peers. To accept it, restart once with -maxreorgdepth=0.", depth, max_depth)));
-            ParkBranch(setBlockIndexCandidates, pindexNew, fork);
-            continue;
+            if (theirs < required) {
+                LogInfo("Not switching to %s (height %d, %d blocks deep%s): it needs more work than it has (reorg cost curve%s).",
+                        pindexNew->GetBlockHash().ToString(), pindexNew->nHeight, depth,
+                        late > 0 ? strprintf(", appeared after %d of our blocks", late) : "", late > 0 ? " + late-chain penalty" : "");
+                ParkBranch(setBlockIndexCandidates, pindexNew, fork);
+                continue;
+            }
         }
         return pindexNew;
     } while(true);
@@ -4412,6 +4565,24 @@ arith_uint256 CalculateClaimedHeadersWork(const CBlockIndex* start, std::span<co
  *  v0.12 and v0.15 (when no additional protection was in place) whereby an attacker could unboundedly
  *  grow our in-memory block index. See https://bitcoincore.org/en/2024/07/03/disclose-header-spam.
  */
+bool QuidShaStreakAllowed(const CBlockIndex* prev, int64_t block_time, const Consensus::Params& params)
+{
+    int sha_in_a_row{0};
+    for (const CBlockIndex* p = prev; p && sha_in_a_row < QUID_MAX_SHA_IN_A_ROW; p = p->pprev) {
+        if (GetPowAlgo(p->nVersion, p->nHeight, params) != PowAlgo::SHA256D) return true;
+        ++sha_in_a_row;
+    }
+    if (sha_in_a_row < QUID_MAX_SHA_IN_A_ROW) return true;
+    // Find the last RandomX block.
+    const CBlockIndex* p{prev};
+    for (int i = 0; p && i < 1000; ++i, p = p->pprev) {
+        if (GetPowAlgo(p->nVersion, p->nHeight, params) == PowAlgo::RANDOMX) {
+            return block_time - p->GetBlockTime() >= params.nEmergencyDiffGap;
+        }
+    }
+    return true;
+}
+
 static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const ChainstateManager& chainman, const CBlockIndex* pindexPrev) EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
 {
     AssertLockHeld(::cs_main);
@@ -4433,6 +4604,15 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // for long.
     if (block.GetBlockTime() <= pindexPrev->GetBlockTime())
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "time-not-increasing", "block's timestamp is not after the previous block's");
+
+    // Quidcoin block-5555 update: at most 3 SHA-256d blocks in a row. The limit pauses while no RandomX
+    // block has been found for 2 hours (by this block's time), so the chain never freezes if RandomX
+    // miners vanish. If none of the last 1,000 blocks is RandomX, the limit is paused too.
+    if (nHeight >= consensusParams.nQuid4444Height && GetPowAlgo(block.nVersion, nHeight, consensusParams) == PowAlgo::SHA256D) {
+        if (!QuidShaStreakAllowed(pindexPrev, block.GetBlockTime(), consensusParams)) {
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-sha-streak", "more than 3 SHA-256 blocks in a row while RandomX is active");
+        }
+    }
 
     // Testnet4 and regtest only: Check timestamp against prev for difficulty-adjustment
     // blocks to prevent timewarp attacks (see https://github.com/bitcoin/bitcoin/pull/15482).
@@ -4595,14 +4775,9 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
             LogDebug(BCLog::VALIDATION, "%s: Consensus::ContextualCheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
             return false;
         }
-        // Quidcoin: do not even store headers of a side chain that forks off deeper than -maxreorgdepth.
-        const int64_t max_depth{g_max_reorg_depth.load()};
-        if (max_depth > 0 && !IsInitialBlockDownload() && ReorgDepth(ActiveChain(), pindexPrev) > max_depth) {
-            LogWarning("Ignoring header %s: its chain forks off more than %d blocks below the tip (-maxreorgdepth).", hash.ToString(), max_depth);
-            GetNotifications().warningSet(kernel::Warning::DEEP_REORG_REFUSED,
-                Untranslated(strprintf("Ignored a chain that forks off more than %d blocks below the tip. Possible attack or long network split; check your peers. To accept it, restart once with -maxreorgdepth=0.", max_depth)));
-            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-fork-too-deep", "chain forks off deeper than -maxreorgdepth");
-        }
+        // Quidcoin: headers of a side chain that forks off deeper than -maxreorgdepth are kept (they still need
+        // valid proof of work and enough total work), so the node can tell the user about a long split and
+        // offer the Switch button. Switching to such a chain only happens when the user asks.
     }
     if (!min_pow_checked) {
         LogDebug(BCLog::VALIDATION, "%s: not adding new block header %s, missing anti-dos proof-of-work validation\n", __func__, hash.ToString());

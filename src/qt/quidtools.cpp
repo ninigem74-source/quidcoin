@@ -480,7 +480,7 @@ QWidget* QuidToolsDialog::MakeTimestampTab()
     auto* w = new QWidget;
     auto* lay = new QVBoxLayout(w);
     lay->addWidget(Note(tr("Prove a file existed at a certain time: a fingerprint (SHA-256) is written into the chain. The file itself stays on your computer. "
-                           "Fee: after block 3000, text costs 1/3 of the block reward per 10,000 bytes, so one fingerprint costs 1/3 of a block reward.")));
+                           "Fee: 1/3 of the block reward per 10,000 bytes, counted in 100-byte steps from block 5555, so one fingerprint costs about 1/300 of a block reward (about 0.07 QDC).")));
     auto* pub = new QRadioButton(tr("Public: fingerprint of the file only. Anyone who has the same file can see it was stamped."));
     auto* priv = new QRadioButton(tr("Private (secret salt): the wallet mixes a random secret into the fingerprint and saves it in a .qdcsalt file next to your file. "
                                      "Nobody can guess the file from the chain, even a short or predictable one (a bid, a vote, a price). To prove it later, show the file AND the .qdcsalt file."));
@@ -740,7 +740,7 @@ QWidget* QuidToolsDialog::MakeTextTab()
     auto* w = new QWidget;
     auto* lay = new QVBoxLayout(w);
     lay->addWidget(Note(tr("Save text in the chain, exactly as written (up to 1,000,000 bytes). Anyone can read it, forever. "
-                           "After block 3000 the fee is 1/3 of the block reward for each 10,000 bytes.")));
+                           "Fee: 1/3 of the block reward for each 10,000 bytes, counted in 100-byte steps from block 5555. It goes to the miners of the next 10 blocks.")));
     auto* text = new QPlainTextEdit;
     lay->addWidget(text);
     auto* size = new QLabel;

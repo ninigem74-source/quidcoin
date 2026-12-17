@@ -20,8 +20,8 @@ $seedLines = [ordered]@{
 
 if (-not (Test-Path $conf)) {
   $lines = @(
-    '# Quidcoin Wallet settings. Everything goes over Tor only.',
-    'proxy=127.0.0.1:9360', 'onlynet=onion', 'port=27381', 'dnsseed=0', 'fixedseeds=0',
+    '# Quidcoin Wallet settings. Everything goes over Tor only (change it in File > Network and sharing).',
+    'network=tor', 'proxy=127.0.0.1:9360', 'onlynet=onion', 'port=27381', 'dnsseed=0', 'fixedseeds=0',
     '# Your wallet is also a seed node: other nodes reach it at its own .onion address. Your IP stays hidden.',
     '# To switch that off, change listenonion=1 to listenonion=0.'
   ) + @($seedLines.Values | ForEach-Object { $_ }) + @(

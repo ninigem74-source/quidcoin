@@ -294,6 +294,12 @@ bool BlockAssembler::TestChunkTransactions(const std::vector<CTxMemPoolEntryRef>
         const int64_t t{QuidTextBytes(tx.get().GetTx())};
         // Quidcoin: a text transaction must pay the text fee for this block's height.
         if (tx.get().GetFee() < QuidTextFee(t, nHeight, params)) return false;
+        // block-5555 update: every payment pays by size too (a transaction accepted before the update may not).
+        if (nHeight >= params.nQuid4444Height) {
+            AssertLockHeld(::cs_main);
+            const bool broken{QuidMLDSABroken(m_chainstate.m_chain.Tip())};
+            if (tx.get().GetFee() < QuidRequiredFee(tx.get().GetTx(), m_chainstate.CoinsTip(), nHeight, params, broken)) return false;
+        }
         text += t;
         bytes += tx.get().GetTx().ComputeTotalSize();
     }

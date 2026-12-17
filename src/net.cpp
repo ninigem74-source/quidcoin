@@ -2333,6 +2333,7 @@ void CConnman::ThreadDNSAddressSeed()
 
     FastRandomContext rng;
     std::vector<std::string> seeds = m_params.DNSSeeds();
+    for (const std::string& s : gArgs.GetArgs("-adddnsseed")) seeds.push_back(s); // Quidcoin: anyone may run a DNS seed
     std::shuffle(seeds.begin(), seeds.end(), rng);
     int seeds_right_now = 0; // Number of seeds left before testing if we have enough connections
 

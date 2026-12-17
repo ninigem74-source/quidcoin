@@ -850,6 +850,7 @@ const std::vector<std::string> TEST_OPTIONS_DOC{
     "slowstart (regtest only: reward ramps up over the first 100 blocks, like main's 1,000)",
     "emergency (regtest only: emergency difficulty rule from height 150; use with lwma)",
     "fork (regtest only: block-3000 update (dual mining, ML-DSA, text fee, 2 MB size) from height 200)",
+    "fork4444 (regtest only: block-4444 update from height 800; use with fork)",
     "mldsacanary (regtest only: the ML-DSA canary uses a known test key, seed 32 bytes of 0x01)",
 };
 

@@ -146,6 +146,10 @@ enum class script_verify_flag_name : uint8_t {
     // Making unknown public key versions (in BIP 342 scripts) non-standard
     SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE,
 
+    // Quidcoin block-5555 update: an input may point to an earlier input of the same transaction that
+    // spends the same address, instead of repeating the (large) post-quantum signature.
+    SCRIPT_VERIFY_QUID_SHARED_SIG,
+
     // Constants to point to the highest flag in use. Add new flags above this line.
     //
     SCRIPT_VERIFY_END_MARKER
@@ -291,6 +295,13 @@ public:
     }
 
     //! Quidcoin: check an SLH-DSA signature over the segwit-v0 SIGHASH_ALL digest.
+    /** Quidcoin shared signature: true if input `ref` (earlier in the transaction) spends the same output
+     *  script as this input and carries a full signature (which is checked when input `ref` is checked). */
+    virtual bool CheckPQSharedSig(unsigned int ref) const
+    {
+        return false;
+    }
+
     virtual bool CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, const CScript& scriptCode) const
     {
         return false;
@@ -339,6 +350,7 @@ public:
     bool CheckLockTime(const CScriptNum& nLockTime) const override;
     bool CheckSequence(const CScriptNum& nSequence) const override;
     bool CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, const CScript& scriptCode) const override;
+    bool CheckPQSharedSig(unsigned int ref) const override;
 };
 
 using TransactionSignatureChecker = GenericTransactionSignatureChecker<CTransaction>;
@@ -373,6 +385,10 @@ public:
     bool CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, const CScript& scriptCode) const override
     {
         return m_checker.CheckPQSignature(sig, pubkey, scriptCode);
+    }
+    bool CheckPQSharedSig(unsigned int ref) const override
+    {
+        return m_checker.CheckPQSharedSig(ref);
     }
 };
 

@@ -39,6 +39,26 @@ int64_t QuidTextBytes(const CTransaction& tx)
 CAmount QuidTextFee(int64_t text_bytes, int height, const Consensus::Params& params)
 {
     if (height < params.nQuidForkHeight || text_bytes <= 0) return 0;
+    if (height >= params.nQuid4444Height) {
+        // block-5555 update: same rate, counted in 100-byte steps (a 32-byte stamp pays 1/100 of the 10 KB fee).
+        const int64_t steps{(text_bytes + QUID_DATA_FEE_STEP_BYTES - 1) / QUID_DATA_FEE_STEP_BYTES};
+        return steps * (QuidBlockSubsidy(height, params) / 3) / (QUID_TEXT_FEE_UNIT_BYTES / QUID_DATA_FEE_STEP_BYTES);
+    }
     const int64_t units{(text_bytes + QUID_TEXT_FEE_UNIT_BYTES - 1) / QUID_TEXT_FEE_UNIT_BYTES};
     return units * (QuidBlockSubsidy(height, params) / 3);
+}
+
+CAmount QuidTextFeeShare(CAmount block_text_fees, int k)
+{
+    // block-5555 update: the data fees of block h go to the miners of blocks h+1 .. h+10, one tenth each;
+    // the rounding remainder goes to block h+10.
+    if (k < 1 || k > QUID_DATA_FEE_SPREAD_BLOCKS) return 0;
+    const CAmount share{block_text_fees / QUID_DATA_FEE_SPREAD_BLOCKS};
+    return k == QUID_DATA_FEE_SPREAD_BLOCKS ? block_text_fees - share * (QUID_DATA_FEE_SPREAD_BLOCKS - 1) : share;
+}
+
+int64_t QuidMinSizeFee(int64_t vsize, int height, const Consensus::Params& params)
+{
+    if (height < params.nQuid4444Height) return 0;
+    return vsize * QUID_MIN_FEE_PER_VBYTE;
 }

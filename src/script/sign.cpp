@@ -1083,6 +1083,24 @@ bool IsSegWitOutput(const SigningProvider& provider, const CScript& script)
     return false;
 }
 
+std::atomic<bool> g_quid_shared_sig{false};
+
+void QuidShareSignatures(CMutableTransaction& mtx, const std::vector<CScript>& spent)
+{
+    if (!g_quid_shared_sig.load() || spent.size() != mtx.vin.size()) return;
+    for (size_t i = 1; i < mtx.vin.size() && i <= 0xffff; ++i) {
+        const CScript& spk{spent[i]};
+        if (!IsPQOutputScript(spk) && !IsMLDSAOutputScript(spk)) continue;
+        if (mtx.vin[i].scriptWitness.stack.size() < 2) continue;
+        for (size_t j = 0; j < i; ++j) {
+            if (spent[j] == spk && mtx.vin[j].scriptWitness.stack.size() >= 2) {
+                mtx.vin[i].scriptWitness.stack = {std::vector<unsigned char>{static_cast<unsigned char>(j & 0xff), static_cast<unsigned char>(j >> 8)}};
+                break;
+            }
+        }
+    }
+}
+
 bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* keystore, const std::map<COutPoint, Coin>& coins, const SignOptions& options, std::map<int, bilingual_str>& input_errors)
 {
     bool fHashSingle = ((options.sighash_type & ~SIGHASH_ANYONECANPAY) == SIGHASH_SINGLE);
@@ -1108,6 +1126,7 @@ bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* keystore, 
     }
 
     // Sign what we can:
+    const bool share_sigs{g_quid_shared_sig.load() && txdata.m_spent_outputs_ready};
     for (unsigned int i = 0; i < mtx.vin.size(); ++i) {
         CTxIn& txin = mtx.vin[i];
         auto coin = coins.find(txin.prevout);
@@ -1117,6 +1136,23 @@ bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* keystore, 
         }
         const CScript& prevPubKey = coin->second.out.scriptPubKey;
         const CAmount& amount = coin->second.out.nValue;
+
+        // Quidcoin block-5555 update: one signature per address. If an earlier input spends the same
+        // post-quantum address and is fully signed, point to it instead of signing again.
+        if (share_sigs && i <= 0xffff && (IsPQOutputScript(prevPubKey) || IsMLDSAOutputScript(prevPubKey))) {
+            bool shared{false};
+            for (unsigned int j = 0; j < i; ++j) {
+                if (txdata.m_spent_outputs[j].scriptPubKey == prevPubKey && mtx.vin[j].scriptWitness.stack.size() >= 2 && !input_errors.contains(j)) {
+                    txin.scriptWitness.stack = {std::vector<unsigned char>{static_cast<unsigned char>(j & 0xff), static_cast<unsigned char>(j >> 8)}};
+                    shared = true;
+                    break;
+                }
+            }
+            if (shared) {
+                input_errors.erase(i);
+                continue;
+            }
+        }
 
         SignatureData sigdata = DataFromTransaction(mtx, i, coin->second.out);
         // Only sign SIGHASH_SINGLE if there's a corresponding output:

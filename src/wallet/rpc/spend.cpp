@@ -19,6 +19,12 @@
 #include <wallet/feebumper.h>
 #include <wallet/fees.h>
 #include <wallet/rpc/util.h>
+#include <util/strencodings.h>
+#include <util/string.h>
+#include <util/fs.h>
+#include <fstream>
+#include <random.h>
+#include <crypto/sha256.h>
 #include <wallet/spend.h>
 #include <wallet/wallet.h>
 
@@ -335,6 +341,118 @@ RPCMethod sendtoaddress()
 
     return SendMoney(*pwallet, coin_control, recipients, comment, comment_to, verbose);
 },
+    };
+}
+
+//! Quidcoin: send one data output (text, fingerprint, node announcement). Pays the data fee automatically.
+static UniValue QuidSendData(CWallet& wallet, const std::vector<unsigned char>& data)
+{
+    LOCK(wallet.cs_wallet);
+    EnsureWalletIsUnlocked(wallet);
+    CCoinControl coin_control;
+    std::vector<CRecipient> recipients{CRecipient{CNoDestination{CScript() << OP_RETURN << data}, 0, false}};
+    UniValue r{SendMoney(wallet, coin_control, recipients, std::nullopt, std::nullopt, /*verbose=*/true)};
+    return r;
+}
+
+RPCMethod senddata()
+{
+    return RPCMethod{
+        "senddata",
+        "Write data into the chain from this wallet: text, a fingerprint, or a node announcement. "
+        "Pays the data fee (from block 5555: 1/3 of the block reward per 10,000 bytes, counted in 100-byte steps; "
+        "it goes to the next 10 blocks' miners) plus the normal fee by size.\n",
+        {
+            {"data", RPCArg::Type::STR, RPCArg::Optional::NO, "the text, or hex if format is hex"},
+            {"format", RPCArg::Type::STR, RPCArg::Default{"text"}, "text or hex"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {{RPCResult::Type::STR_HEX, "txid", "the transaction id"}, {RPCResult::Type::STR, "fee_reason", "fee estimate used"}}},
+        RPCExamples{HelpExampleCli("senddata", "\"Hello Quidcoin\"") + HelpExampleCli("senddata", "(Get-FileHash C:\\file.pdf).Hash hex")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+            if (!pwallet) return UniValue::VNULL;
+            pwallet->BlockUntilSyncedToCurrentChain();
+            const std::string in{request.params[0].get_str()};
+            const std::string format{request.params[1].isNull() ? "text" : ToLower(request.params[1].get_str())};
+            std::vector<unsigned char> data;
+            if (format == "hex") {
+                if (!IsHex(in)) throw JSONRPCError(RPC_INVALID_PARAMETER, "data is not hex");
+                data = ParseHex(in);
+            } else if (format == "text") {
+                data.assign(in.begin(), in.end());
+            } else {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "format must be text or hex");
+            }
+            if (data.empty()) throw JSONRPCError(RPC_INVALID_PARAMETER, "no data");
+            return QuidSendData(*pwallet, data);
+        },
+    };
+}
+
+RPCMethod stampfile()
+{
+    return RPCMethod{
+        "stampfile",
+        "Timestamp a file: write its SHA-256 fingerprint into the chain (the file itself never leaves your computer). "
+        "private=true mixes in a random secret salt, saved first as <file>.qdcsalt next to the file (same format as the "
+        "wallet window's Private stamp). Keep that file: without it a private stamp can never be proved. Check later with checkstamp.\n",
+        {
+            {"path", RPCArg::Type::STR, RPCArg::Optional::NO, "full path of the file"},
+            {"private", RPCArg::Type::BOOL, RPCArg::Default{false}, "use a secret salt"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR_HEX, "fingerprint", "the hash written into the chain"},
+            {RPCResult::Type::STR_HEX, "txid", "the transaction id"},
+            {RPCResult::Type::STR, "saltfile", /*optional=*/true, "private stamps: the salt file"}}},
+        RPCExamples{HelpExampleCli("stampfile", "C:\\docs\\contract.pdf") + HelpExampleCli("stampfile", "C:\\docs\\bid.txt true")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+            if (!pwallet) return UniValue::VNULL;
+            pwallet->BlockUntilSyncedToCurrentChain();
+            const fs::path path{fs::u8path(request.params[0].get_str())};
+            const bool priv{!request.params[1].isNull() && request.params[1].get_bool()};
+            std::vector<unsigned char> salt;
+            if (priv) {
+                salt.resize(32);
+                GetStrongRandBytes(salt);
+            }
+            std::ifstream f{static_cast<const std::filesystem::path&>(path), std::ios::binary};
+            if (!f) throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot read the file");
+            CSHA256 h;
+            h.Write(salt.data(), salt.size());
+            std::vector<char> buf(1 << 20);
+            while (f) {
+                f.read(buf.data(), buf.size());
+                h.Write(reinterpret_cast<const unsigned char*>(buf.data()), f.gcount());
+            }
+            unsigned char out[32];
+            h.Finalize(out);
+            const std::string fp{HexStr(out)};
+            UniValue r(UniValue::VOBJ);
+            r.pushKV("fingerprint", fp);
+            fs::path saltfile;
+            if (priv) {
+                saltfile = fs::u8path(fs::PathToString(path) + ".qdcsalt");
+                for (int i = 2; fs::exists(saltfile); ++i) saltfile = fs::u8path(fs::PathToString(path) + "-" + util::ToString(i) + ".qdcsalt");
+                std::ofstream sf{static_cast<const std::filesystem::path&>(saltfile), std::ios::binary};
+                sf << "Quidcoin private timestamp - SECRET SALT. Keep this file with your file.\n"
+                   << "Anyone with your file AND this salt can check the stamp. Without this salt it can never be proved.\n"
+                   << "file: " << fs::PathToString(path.filename()) << "\n"
+                   << "salt: " << HexStr(salt) << "\n"
+                   << "fingerprint: " << fp << "\n"
+                   << "rule: fingerprint = SHA-256 of the 32 salt bytes followed by the file bytes\n";
+                sf.close();
+                if (!sf) throw JSONRPCError(RPC_MISC_ERROR, "Cannot save the salt file; nothing was sent");
+            }
+            const UniValue sent{QuidSendData(*pwallet, ParseHex(fp))};
+            r.pushKV("txid", sent["txid"]);
+            if (priv) {
+                std::ofstream sf{static_cast<const std::filesystem::path&>(saltfile), std::ios::binary | std::ios::app};
+                sf << "txid: " << sent["txid"].get_str() << "\n";
+                r.pushKV("saltfile", fs::PathToString(saltfile));
+            }
+            return r;
+        },
     };
 }
 
@@ -1813,6 +1931,62 @@ RPCMethod walletcreatefundedpsbt()
     result.pushKV("changepos", txr.change_pos ? (int)*txr.change_pos : -1);
     return result;
 },
+    };
+}
+} // namespace wallet
+
+namespace wallet {
+RPCMethod sendtimelocked()
+{
+    return RPCMethod{
+        "sendtimelocked",
+        "Make a time-locked payment (for savings or inheritance): it can only be sent to the network from a later block. "
+        "The signed payment is returned (save it to a file) and its coins are set aside in this wallet so they are not "
+        "spent by accident. Send it later with: sendrawtransaction <hex>. Blocks come about every 5 minutes "
+        "(288 a day, about 105,000 a year).\n",
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "who gets the coins"},
+            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "amount in QDC"},
+            {"blocks", RPCArg::Type::NUM, RPCArg::Optional::NO, "how many blocks from now it becomes valid"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::NUM, "valid_from_block", "first block it can go into"},
+            {RPCResult::Type::STR_HEX, "hex", "the signed payment: keep it safe"}}},
+        RPCExamples{HelpExampleCli("sendtimelocked", "qd1z... 10 105000")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+            if (!pwallet) return UniValue::VNULL;
+            pwallet->BlockUntilSyncedToCurrentChain();
+            const int blocks{request.params[2].getInt<int>()};
+            if (blocks < 1) throw JSONRPCError(RPC_INVALID_PARAMETER, "blocks must be 1 or more");
+            const int unlock{WITH_LOCK(pwallet->cs_wallet, return pwallet->GetLastBlockHeight()) + blocks};
+            UniValue outs(UniValue::VARR), o(UniValue::VOBJ);
+            o.pushKV(request.params[0].get_str(), request.params[1]);
+            outs.push_back(o);
+            UniValue opts(UniValue::VOBJ);
+            opts.pushKV("locktime", unlock);
+            opts.pushKV("add_to_wallet", false);
+            JSONRPCRequest req{request};
+            req.strMethod = "send";
+            req.params = UniValue(UniValue::VARR);
+            req.params.push_back(outs);
+            req.params.push_back(NullUniValue);
+            req.params.push_back("unset");
+            req.params.push_back(NullUniValue);
+            req.params.push_back(opts);
+            const UniValue r{send().HandleRequest(req)};
+            const std::string hex{r["hex"].get_str()};
+            CMutableTransaction mtx;
+            if (!DecodeHexTx(mtx, hex)) throw JSONRPCError(RPC_INTERNAL_ERROR, "could not read the payment");
+            {
+                LOCK(pwallet->cs_wallet);
+                for (const CTxIn& in : mtx.vin) pwallet->LockCoin(in.prevout, /*persist=*/true);
+            }
+            UniValue res(UniValue::VOBJ);
+            res.pushKV("valid_from_block", unlock);
+            res.pushKV("hex", hex);
+            return res;
+        },
     };
 }
 } // namespace wallet

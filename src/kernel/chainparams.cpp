@@ -128,6 +128,7 @@ public:
         consensus.nSlowStartBlocks = 1'000;            // reward ramps up from 0 over the first 1,000 blocks (~3.5 days)
         consensus.nEmergencyDiffHeight = 1'400;        // emergency difficulty rule (hard fork) starts at block 1,400
         consensus.nQuidForkHeight = 3'000;             // block-3000 update (hard fork): dual mining, Fast addresses, text fee, 2 MB
+        consensus.nQuid4444Height = 5'555;             // block-5555 update (named 4444 in code) (hard fork): data fee steps + spread, size fee, shared sigs, max 3 SHA in a row
         consensus.nShaStartBits = 0x1a7fffff;          // first SHA-256d block: ~1 TH/s for 10 minutes (one Bitaxe); LWMA adjusts from there
         consensus.BIP34Height = 1;
         consensus.BIP34Hash = uint256();
@@ -173,8 +174,10 @@ public:
         assert(consensus.hashGenesisBlock == uint256{"d350adfc44d3cc5fb0279f41a798d7d1cf88165c440d15c3ae734a3f90bc75b7"});
         assert(genesis.hashMerkleRoot == uint256{"21776d1d4d99188a54134019a2944bf505b52ead9245e7674561a0868669b807"});
 
-        vSeeds.clear();      // no DNS seeds yet: peers are added by hand (-addnode / -connect)
-        vFixedSeeds.clear();
+        vSeeds.clear();      // no built-in DNS seeds: anyone may run one (-adddnsseed=<host>)
+        // Built-in seed nodes (contrib/seeds/nodes_main.txt; community nodes can ask to be added, see SEEDS.md).
+        // Used only when this node knows no other peers yet.
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,58);  // 'Q'
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,122);
@@ -584,6 +587,7 @@ public:
         if (opts.slowstart) consensus.nSlowStartBlocks = 100; // test option -test=slowstart
         if (opts.emergency) consensus.nEmergencyDiffHeight = 150; // test option -test=emergency
         if (opts.fork) consensus.nQuidForkHeight = 200; // test option -test=fork
+        if (opts.fork4444) consensus.nQuid4444Height = 800; // test option -test=fork4444 (use with -test=fork)
         consensus.fMLDSACanaryTestKey = opts.mldsacanary;
         consensus.nShaStartBits = 0x207fffff;
 

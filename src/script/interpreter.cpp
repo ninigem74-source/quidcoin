@@ -1737,6 +1737,16 @@ bool GenericTransactionSignatureChecker<T>::CheckPQSignature(std::span<const uns
 }
 
 template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckPQSharedSig(unsigned int ref) const
+{
+    if (!txdata || !txdata->m_spent_outputs_ready) return HandleMissingData(m_mdb);
+    if (ref >= nIn || nIn >= txdata->m_spent_outputs.size() || ref >= txTo->vin.size()) return false;
+    if (txdata->m_spent_outputs[ref].scriptPubKey != txdata->m_spent_outputs[nIn].scriptPubKey) return false;
+    // The referenced input must carry a full signature itself (no chains of references).
+    return txTo->vin[ref].scriptWitness.stack.size() >= 2;
+}
+
+template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey_in, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
 {
     assert(sigversion == SigVersion::TAPROOT || sigversion == SigVersion::TAPSCRIPT);
@@ -1937,6 +1947,17 @@ static bool VerifyTaprootCommitment(const std::vector<unsigned char>& control, c
     return q.CheckTapTweak(p, merkle_root, control[0] & 1);
 }
 
+//! Quidcoin shared signature: the witness is one 2-byte item, the index (little endian) of an earlier
+//! input that spends the same address and carries the signature. Its signature (SIGHASH_ALL) already
+//! commits to every input of the transaction.
+static bool QuidSharedSig(const std::vector<unsigned char>& item, const BaseSignatureChecker& checker, ScriptError* serror)
+{
+    if (item.size() != 2) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+    const unsigned int ref{static_cast<unsigned int>(item[0]) | (static_cast<unsigned int>(item[1]) << 8)};
+    if (!checker.CheckPQSharedSig(ref)) return set_error(serror, SCRIPT_ERR_EVAL_FALSE);
+    return set_success(serror);
+}
+
 static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, const std::vector<unsigned char>& program, script_verify_flags flags, const BaseSignatureChecker& checker, ScriptError* serror, bool is_p2sh)
 {
     CScript exec_script; //!< Actually executed script (last stack item in P2WSH; implied P2PKH script in P2WPKH; leaf script in P2TR)
@@ -1971,6 +1992,7 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
         // Quidcoin post-quantum output (SLH-DSA-SHA2-256s). See script/pqsig.h.
         const CScript script_code = CScript() << OP_2 << program;
         const uint256 prog{std::span<const unsigned char>{program}};
+        if (stack.size() == 1 && (flags & SCRIPT_VERIFY_QUID_SHARED_SIG)) return QuidSharedSig(stack[0], checker, serror);
         if (stack.size() == 2) {
             // Pay to one key: [sig, pubkey]
             const valtype& sig = stack[0];
@@ -1999,6 +2021,7 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
         // (Before the update such outputs cannot be created, so there is nothing to spend.)
         const CScript script_code = CScript() << OP_3 << program;
         const uint256 prog{std::span<const unsigned char>{program}};
+        if (stack.size() == 1 && (flags & SCRIPT_VERIFY_QUID_SHARED_SIG)) return QuidSharedSig(stack[0], checker, serror);
         if (stack.size() != 2) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
         const valtype& sig = stack[0];
         const valtype& pubkey = stack[1];

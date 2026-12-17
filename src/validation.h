@@ -107,6 +107,27 @@ static constexpr bool DEFAULT_LATE_PENALTY{true};
 static constexpr int64_t LATE_BLOCK_GRACE_SECONDS{120};
 extern std::atomic<bool> g_late_penalty;
 
+/** Quidcoin chain split (node-local): a better-work chain this node set aside. The user is warned and offered
+ *  a Switch button only when it has at least QUID_SWITCH_WORK_RATIO times our work since the fork AND has
+ *  kept that lead for QUID_SWITCH_MIN_SECONDS. Switching is never automatic. */
+static constexpr double QUID_SWITCH_WORK_RATIO{4.0};
+static constexpr int64_t QUID_SWITCH_MIN_SECONDS{6 * 60 * 60};
+struct QuidSplitInfo {
+    const CBlockIndex* tip{nullptr};
+    const CBlockIndex* fork{nullptr};
+    int undo{0};          //!< our blocks a switch would undo
+    int add{0};           //!< their blocks a switch would add
+    double work_ratio{0}; //!< their work / our work since the fork
+    int64_t since{0};     //!< when it first had >= 4x our work (0 = not yet)
+    bool ready{false};    //!< 4x for 6 hours: show the warning and the Switch button
+    bool switching{false};
+};
+class ChainstateManager;
+std::optional<QuidSplitInfo> QuidFindSplit(ChainstateManager& chainman) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+/** The user's Switch button: move to the chain ending in target, skipping the reorg limits for that chain only. */
+bool QuidSwitchTo(ChainstateManager& chainman, const CBlockIndex* target) LOCKS_EXCLUDED(cs_main);
+bool QuidSwitchInProgress() LOCKS_EXCLUDED(cs_main);
+
 /** Quidcoin canary alarm (warning only, not a consensus rule): output scripts that nobody
  *  should ever be able to spend. If a block spends one, the node shows a loud warning.
  *  The three built-in canaries are defined in the whitepaper, section 8b. */
@@ -131,6 +152,14 @@ CAmount QuidBlockTextFees(const CBlock& block, int height, const Consensus::Para
 inline bool QuidMLDSABroken(const CBlockIndex* pindex) EXCLUSIVE_LOCKS_REQUIRED(cs_main) { return pindex && (pindex->nStatus & BLOCK_MLDSA_BROKEN); }
 /** The ML-DSA escape rule for one transaction (inputs must be in view). */
 bool QuidCheckMLDSABroken(const CTransaction& tx, const CCoinsViewCache& view, TxValidationState& state);
+/** block-5555 update: the smallest fee a transaction must pay (data fee + 1 sat per vbyte; Fast-to-Vault
+ *  moves pay at most QUID_ESCAPE_FLAT_FEE for size once ML-DSA is broken). Before the update: the data fee only. */
+static constexpr CAmount QUID_ESCAPE_FLAT_FEE{1000};
+/** block-5555 update: at most this many SHA-256d blocks in a row (paused when no RandomX block for nEmergencyDiffGap). */
+static constexpr int QUID_MAX_SHA_IN_A_ROW{3};
+/** True if a SHA-256d block with this time may follow prev under the max-3-in-a-row rule. */
+bool QuidShaStreakAllowed(const CBlockIndex* prev, int64_t block_time, const Consensus::Params& params);
+CAmount QuidRequiredFee(const CTransaction& tx, const CCoinsViewCache& view, int height, const Consensus::Params& params, bool mldsa_broken, CAmount* text_fee_out = nullptr);
 bool QuidSpendsMLDSACanary(const CTransaction& tx, const CCoinsViewCache& view, const Consensus::Params& params);
 /** The output script whose spending switches on the ML-DSA escape rule (the C4 canary; a known key with -test=mldsacanary). */
 CScript QuidMLDSATriggerScript(const Consensus::Params& params);
@@ -834,6 +863,7 @@ public:
         EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
     /** Quidcoin: text fees in block prev, which the miner of the block after it receives. */
     CAmount QuidPrevTextFees(const CBlockIndex* prev) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+    CAmount QuidBlockTextFeesCached(const CBlockIndex* index) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 
     bool ConnectBlock(const CBlock& block, BlockValidationState& state, CBlockIndex* pindex,
                       CCoinsViewCache& view, bool fJustCheck = false) EXCLUSIVE_LOCKS_REQUIRED(cs_main);

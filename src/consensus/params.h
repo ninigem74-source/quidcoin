@@ -102,6 +102,10 @@ struct Params {
      *  each with its own difficulty aiming at nAlgoTargetSpacing), ML-DSA-65 "Fast" addresses,
      *  the text fee paid to the next block's miner, and a true 2 MB block size. INT_MAX = never. */
     int nQuidForkHeight{std::numeric_limits<int>::max()};
+    /** Quidcoin block-5555 update (hard fork, from this height on): data fee in 100-byte steps spread over
+     *  the next 10 blocks' miners, a minimum fee by size for every payment, one shared signature per
+     *  address in a transaction, and at most 3 SHA-256d blocks in a row. INT_MAX = never. */
+    int nQuid4444Height{ /* main: 5555 */ std::numeric_limits<int>::max()};
     /** Each mining algorithm aims at one block per this many seconds (2 algorithms -> half overall). */
     int64_t nAlgoTargetSpacing{10 * 60};
     /** Starting difficulty of the first SHA-256d block after the switch-over. */

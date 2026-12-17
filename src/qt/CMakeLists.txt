@@ -193,6 +193,8 @@ if(ENABLE_WALLET)
       quidexplorer.h
       quidtools.cpp
       quidtools.h
+      quidnetwork.cpp
+      quidnetwork.h
       sendcoinsdialog.cpp
       sendcoinsdialog.h
       sendcoinsentry.cpp

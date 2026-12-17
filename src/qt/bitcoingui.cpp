@@ -27,6 +27,7 @@
 #include <qt/walletmodel.h>
 #include <qt/walletview.h>
 #include <qt/quidexplorer.h>
+#include <qt/quidnetwork.h>
 #include <qt/quidtools.h>
 #endif // ENABLE_WALLET
 
@@ -334,6 +335,8 @@ void BitcoinGUI::createActions()
     m_explorer_action->setStatusTip(tr("Latest blocks, difficulty, network speed; search blocks and transactions"));
     m_quid_tools_action = new QAction(tr("Quidcoin &tools…"), this);
     m_quid_tools_action->setStatusTip(tr("Import key file, mining addresses, time-lock, timestamp, 2-of-3 vault, text"));
+    m_quid_network_action = new QAction(tr("&Network and sharing…"), this);
+    m_quid_network_action->setStatusTip(tr("Tor or clearnet, share my node, add a node"));
     openRPCConsoleAction = new QAction(tr("Node window"), this);
     openRPCConsoleAction->setStatusTip(tr("Open node debugging and diagnostic console"));
     // initially disable the debug window menu item
@@ -416,6 +419,12 @@ void BitcoinGUI::createActions()
             WalletModel* model = walletFrame->currentWalletModel();
             if (!model) return;
             auto* dlg = new QuidToolsDialog(model, this);
+            dlg->setAttribute(Qt::WA_DeleteOnClose);
+            dlg->show();
+        });
+        connect(m_quid_network_action, &QAction::triggered, [this]{
+            WalletModel* model = walletFrame->currentWalletModel();
+            auto* dlg = new QuidNetworkDialog(m_node, model ? model->getWalletName() : QString(), this);
             dlg->setAttribute(Qt::WA_DeleteOnClose);
             dlg->show();
         });
@@ -593,6 +602,7 @@ void BitcoinGUI::createMenuBar()
         file->addAction(openAction);
         file->addAction(m_quid_tools_action);
         file->addAction(m_explorer_action);
+        file->addAction(m_quid_network_action);
         file->addAction(signMessageAction);
         file->addAction(verifyMessageAction);
         file->addAction(m_load_psbt_action);
@@ -711,6 +721,9 @@ void BitcoinGUI::setClientModel(ClientModel *_clientModel, interfaces::BlockAndH
     this->clientModel = _clientModel;
     if(_clientModel)
     {
+#ifdef ENABLE_WALLET
+        if (!m_split_watcher) m_split_watcher = new QuidSplitWatcher(m_node, this); // Quidcoin: chain split warning + Switch
+#endif
         // Create system tray menu (or setup the dock menu) that late to prevent users from calling actions,
         // while the client has not yet fully loaded
         createTrayIconMenu();
