@@ -1,0 +1,164 @@
+QUIDCOIN WALLET 0.5 - NEW TOOLS - HOW TO USE
+============================================
+Built with AI assistance. No guarantees.
+
+Wallet 0.5 adds 5 tools. No fork: nothing changes in the chain rules, and
+nodes that do not update keep working. Your wallet and coins stay.
+
+  1. Sign / verify a message   - prove an address is yours
+  2. Escrow                    - safe trade: buyer, seller and a judge
+  3. Inheritance               - leave coins to someone from a date
+  4. Certificate check         - find when a file was stamped
+  5. Payment request (QR)      - ask for an exact amount
+
+Install: run Quidcoin-Wallet-0.5-Setup.exe over the old wallet.
+In the wallet, all tools are in the menu File > Quidcoin tools...
+(File > Sign message / Verify message open tool 1 directly.)
+
+Every tool also works WITHOUT the wallet window, from PowerShell.
+First paste ONE of these lines (once per PowerShell window):
+
+Node in C:\Quidcoin (your own setup):
+  function q { $input | & "C:\Quidcoin\quidcoin-cli.exe" -datadir=C:\Quidcoin\data @args }
+
+Wallet app's node (the wallet window must be open):
+  function q { $input | & "$env:LOCALAPPDATA\Programs\Quidcoin Wallet\quidcoin-cli.exe" -datadir="$env:APPDATA\Quidcoin-Wallet" @args }
+
+Linux / phone: use quidcoin-cli instead of q (same commands).
+Keep the folder C:\Quidcoin\work for the files below:
+  mkdir C:\Quidcoin\work -Force
+
+
+1. SIGN / VERIFY A MESSAGE
+--------------------------
+What for: prove that an address is yours (for example to a buyer, an
+exchange or a forum) without moving any coins.
+A Vault (qd1z) signature is about 40,000 letters, a Fast (qd1r) one about
+7,000, so always pass it as a file.
+
+In the wallet:
+  1. Tools > Sign / verify message.
+  2. Address: one of YOUR addresses. Type the message.
+  3. Press Sign, then "Save signature..." and send that file.
+To check someone's signature:
+  1. Press "Load signature..." and choose their file
+     (or type the address and message and paste the signature).
+  2. Press Verify. It says VALID or NOT VALID.
+  The message must be exactly the same, letter for letter.
+
+PowerShell:
+  q signmessage qd1zYOUR_ADDRESS "I own this address" | Set-Content -Encoding ascii C:\Quidcoin\work\sig.txt
+  "qd1zTHEIR_ADDRESS", (Get-Content C:\Quidcoin\work\sig.txt -Raw).Trim(), "I own this address" | q -stdin verifymessage
+It prints true or false.
+
+
+2. ESCROW (BUYER, SELLER, JUDGE)
+--------------------------------
+What for: trade with a stranger safely. The buyer pays into an escrow
+address that needs 2 of 3 signatures. Nobody can take the coins alone.
+  Deal OK      -> buyer + seller release the coins to the seller.
+  Deal not OK  -> the judge decides together with buyer or seller.
+Uses the same 2-of-3 rule as the Shared vault, with names for each role.
+
+In the wallet (Tools > Escrow):
+  1. Each of the 3 people presses "Make my escrow key and save it...".
+     Keep that file SECRET. Share only the PUBLIC key it shows.
+  2. Everyone types the 3 public keys in the same boxes (Buyer, Seller,
+     Judge) and presses "Show escrow address". All 3 must see the SAME
+     address. Then the buyer sends the coins to it.
+  3. Fill in "Seller gets coins at" and "Buyer refund address".
+  4. To pay out: one person chooses their key file and presses
+     "Start: release to seller" (or "Start: refund to buyer"),
+     then "Save payment to file..." and sends that file to a second person.
+  5. The second person chooses their key file, "Load payment from file...",
+     and presses "Add my signature and send". Done.
+  The whole escrow amount goes out (minus a small fee, about 0.0005 QDC).
+
+PowerShell (keys separated by commas, always in the order buyer,seller,judge):
+  q pqgetnewkey | Set-Content -Encoding ascii C:\Quidcoin\work\my-escrow-key.txt
+  '["BUYER_PUBKEY","SELLER_PUBKEY","JUDGE_PUBKEY"]' | q -stdin pqcreatemultisig
+Start the payout (first signature):
+  $r = q sharedvaultpay BUYER_PUBKEY,SELLER_PUBKEY,JUDGE_PUBKEY qd1zSELLER_ADDRESS all C:\Quidcoin\work\my-escrow-key.txt | Out-String | ConvertFrom-Json
+  $r.hex | Set-Content -Encoding ascii C:\Quidcoin\work\escrow-payment.txt
+Second person (adds the second signature and sends):
+  q sharedvaultsign BUYER_PUBKEY,SELLER_PUBKEY,JUDGE_PUBKEY C:\Quidcoin\work\escrow-payment.txt C:\Quidcoin\work\my-escrow-key.txt
+Instead of "all" you may give an amount, for example 2.5 (the rest stays
+in the escrow). The same two commands work for any Shared vault.
+
+
+3. INHERITANCE
+--------------
+What for: leave coins to someone (an heir) without giving them your keys.
+The wallet signs a payment to the heir that the network accepts only from
+a date you choose, and saves it as a "letter" file. Give the letter to the
+heir, or keep it with your will.
+  - Until that date the coins stay yours (they are set aside in the wallet).
+  - To change the heir, amount or date: Cancel the letter (the coins come
+    back to a new address of yours) and make a new one.
+  - A letter covers only the coins it names. Coins you get later need a
+    new letter.
+  - Anyone who holds the letter can send it after the date (the coins
+    still go only to the heir). Keep it as safe as a will.
+  - For a lot of coins, "All my coins" may fail ("inputs size exceeds the
+    maximum weight"): give an amount instead, or make 2 letters.
+
+In the wallet (Tools > Inheritance):
+  1. Heir's name, heir's address, amount (or "All my coins"), date.
+  2. Press "Make and save the heir's letter...". The letter explains to
+     the heir what to do.
+  3. To cancel: "Cancel a letter (coins come back to me)...", choose it.
+The heir, after the date: Tools > Time-locked payment >
+"Send a saved payment now...", choose the letter.
+
+PowerShell (1 year = about 105,000 blocks; 1 day = 288):
+  $r = q sendtimelocked qd1zHEIR_ADDRESS 100 105000 | Out-String | ConvertFrom-Json
+  $r.hex | Set-Content -Encoding ascii C:\Quidcoin\work\letter.txt
+All coins (the fee comes out of the amount): put the whole spendable
+amount and add  true  at the end:
+  q sendtimelocked qd1zHEIR_ADDRESS 250.5 105000 true
+Cancel:
+  q canceltimelocked C:\Quidcoin\work\letter.txt
+Heir sends it (after the date):
+  q sendrawtransaction (Get-Content C:\Quidcoin\work\letter.txt -Raw).Trim()
+
+
+4. CERTIFICATE CHECK
+--------------------
+What for: someone shows you a certificate, diploma, contract or any file
+and says it was stamped. You check it yourself, without a transaction id:
+the wallet searches the whole chain for the file's fingerprint and shows
+when it was FIRST stamped. The file never leaves your computer.
+If even one letter of the file was changed, it is NOT FOUND.
+
+In the wallet (Tools > Certificate check):
+  1. Choose the file. For a Private stamp also choose its .qdcsalt file.
+  2. Press "Search the chain". It says FOUND (block, date, transaction)
+     or NOT FOUND.
+  3. "Save a check report..." saves the result as a small text file.
+
+PowerShell:
+  q findstamp C:\docs\diploma.pdf
+  q findstamp C:\docs\bid.txt C:\docs\bid.txt.qdcsalt      (Private stamp)
+  q findstamp 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08   (a fingerprint)
+To stamp a file first: Tools > Timestamp a file, or  q stampfile C:\docs\diploma.pdf
+
+
+5. PAYMENT REQUEST (QR)
+-----------------------
+What for: a shop or a friend asks for an exact amount. The payer scans the
+QR code or opens the link, and the amount and note are filled in.
+
+In the wallet:
+  1. Receive tab. Choose Fast (daily) or Vault (savings).
+  2. Type the amount, a label (your name or shop) and a message.
+  3. Press "Create new receiving address". The QR code and the
+     quidcoin:... link appear. Show the QR or copy the link.
+The payer: Send tab, paste the link (or open it), check, Send.
+
+PowerShell (gives the link; any QR app can turn it into a QR code):
+  q paymentrequest qd1rYOUR_ADDRESS 2.5 "Ravi Tea Stall" "2 cups"
+
+
+HELP FOR ANY COMMAND
+--------------------
+  q help findstamp      (or any other command name)

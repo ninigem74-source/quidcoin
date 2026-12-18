@@ -1186,3 +1186,40 @@ bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* keystore, 
     }
     return input_errors.empty();
 }
+
+bool QuidMessageSign(const SigningProvider& provider, const CScript& script, const uint256& hash, std::vector<unsigned char>& blob)
+{
+    blob.clear();
+    const bool fast{IsMLDSAOutputScript(script)};
+    if (!fast && !IsPQOutputScript(script)) return false;
+    const uint256 program{std::span<const unsigned char>{script.data() + 2, 32}};
+    std::vector<unsigned char> seckey, pubkey, sig;
+    if (!provider.GetPQSecKey(program, seckey)) return false;
+    bool ok{false};
+    if (fast) {
+        ok = seckey.size() == MLDSA_SEED_SIZE && MLDSAPubKeyFromSeed(seckey, pubkey) && MLDSAKeyProgram(pubkey) == program &&
+             MLDSASign(seckey, hash, sig);
+    } else {
+        ok = seckey.size() == PQ_SECKEY_SIZE && provider.GetPQPubKey(program, pubkey) && PQSingleKeyProgram(pubkey) == program &&
+             PQSign(seckey, hash, sig);
+    }
+    memory_cleanse(seckey.data(), seckey.size());
+    if (!ok) return false;
+    blob = pubkey;
+    blob.insert(blob.end(), sig.begin(), sig.end());
+    return QuidMessageVerify(script, blob, hash);
+}
+
+bool QuidMessageVerify(const CScript& script, std::span<const unsigned char> blob, const uint256& hash)
+{
+    const bool fast{IsMLDSAOutputScript(script)};
+    if (!fast && !IsPQOutputScript(script)) return false;
+    const uint256 program{std::span<const unsigned char>{script.data() + 2, 32}};
+    const size_t pk_size{fast ? MLDSA_PUBKEY_SIZE : PQ_PUBKEY_SIZE};
+    const size_t sig_size{fast ? MLDSA_SIG_SIZE : PQ_SIG_SIZE};
+    if (blob.size() != pk_size + sig_size) return false;
+    const auto pubkey{blob.first(pk_size)};
+    const auto sig{blob.subspan(pk_size)};
+    if (fast) return MLDSAKeyProgram(pubkey) == program && MLDSAVerify(sig, hash, pubkey);
+    return PQSingleKeyProgram(pubkey) == program && PQVerify(sig, hash, pubkey);
+}

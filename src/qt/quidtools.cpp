@@ -187,20 +187,32 @@ QString FreeSaltPath(const QString& file)
 }
 } // namespace
 
-QuidToolsDialog::QuidToolsDialog(WalletModel* model, QWidget* parent)
+QuidToolsDialog::QuidToolsDialog(WalletModel* model, QWidget* parent, int start_tab)
     : QDialog(parent), m_model(model)
 {
     setWindowTitle(tr("Quidcoin tools"));
-    resize(760, 560);
+    resize(900, 620);
     auto* tabs = new QTabWidget(this);
+    m_tabs = tabs;
     tabs->addTab(MakeImportTab(), tr("Import key file"));
     tabs->addTab(MakeMiningTab(), tr("Mining addresses"));
     tabs->addTab(MakeTimeLockTab(), tr("Time-locked payment"));
     tabs->addTab(MakeTimestampTab(), tr("Timestamp a file"));
     tabs->addTab(MakeVaultTab(), tr("Shared vault (2 of 3)"));
     tabs->addTab(MakeTextTab(), tr("Text"));
+    tabs->addTab(MakeSignTab(), tr("Sign / verify message"));
+    tabs->addTab(MakeEscrowTab(), tr("Escrow"));
+    tabs->addTab(MakeInheritanceTab(), tr("Inheritance"));
+    tabs->addTab(MakeCertificateTab(), tr("Certificate check"));
+    tabs->setUsesScrollButtons(true);
+    if (start_tab >= 0 && start_tab < tabs->count()) tabs->setCurrentIndex(start_tab);
     auto* lay = new QVBoxLayout(this);
     lay->addWidget(tabs);
+}
+
+void QuidToolsDialog::ShowTab(int tab)
+{
+    if (m_tabs && tab >= 0 && tab < m_tabs->count()) m_tabs->setCurrentIndex(tab);
 }
 
 UniValue QuidToolsDialog::Rpc(const std::string& method, const UniValue& params, bool wallet)
@@ -215,12 +227,15 @@ bool QuidToolsDialog::Unlock()
     return true; // unlocking is done per action with WalletModel::requestUnlock (see RunInBackground callers)
 }
 
-void QuidToolsDialog::RunInBackground(QLabel* status, const QString& working, std::function<QString()> work)
+void QuidToolsDialog::RunInBackground(QLabel* status, const QString& working, std::function<QString()> work, bool need_unlock)
 {
     if (m_busy) { status->setText(tr("Please wait: another task is still running.")); return; }
     // Keep the wallet unlocked (if it is encrypted) until the work is done.
-    std::shared_ptr<WalletModel::UnlockContext> unlock(new WalletModel::UnlockContext(m_model->requestUnlock()));
-    if (!unlock->isValid()) { status->setText(tr("The wallet is locked.")); return; }
+    std::shared_ptr<WalletModel::UnlockContext> unlock;
+    if (need_unlock) {
+        unlock.reset(new WalletModel::UnlockContext(m_model->requestUnlock()));
+        if (!unlock->isValid()) { status->setText(tr("The wallet is locked.")); return; }
+    }
     m_busy = true;
     status->setText(working);
     QPointer<QuidToolsDialog> self(this);
@@ -785,6 +800,365 @@ QWidget* QuidToolsDialog::MakeTextTab()
             QMetaObject::invokeMethod(text, [text, t] { text->setPlainText(t); }, Qt::QueuedConnection);
             return tr("Text loaded into the box above (%1 bytes).").arg(all.size());
         });
+    });
+    return w;
+}
+
+// ---- Wallet 0.5 tabs. Each one only calls node commands, so the same thing works from PowerShell (see the manual). ----
+
+namespace {
+//! A line with a text box and a "Choose…" button (open or save dialog).
+QLineEdit* FileRow(QWidget* parent, QFormLayout* form, const QString& label, const QString& filter, bool save = false, const QString& save_name = {})
+{
+    auto* row = new QHBoxLayout;
+    auto* edit = new QLineEdit;
+    auto* browse = new QPushButton(QObject::tr("Choose…"));
+    row->addWidget(edit);
+    row->addWidget(browse);
+    form->addRow(label, row);
+    QObject::connect(browse, &QPushButton::clicked, [parent, edit, filter, save, save_name, label] {
+        const QString f = save ? QFileDialog::getSaveFileName(parent, label, save_name, filter)
+                               : QFileDialog::getOpenFileName(parent, label, QString(), filter);
+        if (!f.isEmpty()) edit->setText(f);
+    });
+    return edit;
+}
+
+QString RpcError(const UniValue& e)
+{
+    const UniValue& m = e.find_value("message");
+    return m.isStr() ? Q(m.get_str()) : Q(e.write());
+}
+} // namespace
+
+QWidget* QuidToolsDialog::MakeSignTab()
+{
+    auto* w = new QWidget;
+    auto* lay = new QVBoxLayout(w);
+    lay->addWidget(Note(tr("Prove that an address is yours, without moving coins: sign a message with it. "
+                           "Anyone can check the signature with the address and the exact same message. "
+                           "Signatures are long (Vault about 40,000 letters, Fast about 7,000), so save them to a file.")));
+    auto* form = new QFormLayout;
+    auto* addr = new QLineEdit;
+    addr->setPlaceholderText(tr("qd1z… or qd1r… (for signing: an address of this wallet)"));
+    form->addRow(tr("Address"), addr);
+    lay->addLayout(form);
+    lay->addWidget(new QLabel(tr("Message (exactly as signed)")));
+    auto* msg = new QPlainTextEdit;
+    msg->setMaximumHeight(110);
+    lay->addWidget(msg);
+    lay->addWidget(new QLabel(tr("Signature")));
+    auto* sig = new QPlainTextEdit;
+    sig->setMaximumHeight(110);
+    lay->addWidget(sig);
+    auto* row = new QHBoxLayout;
+    auto* sign = new QPushButton(tr("Sign"));
+    auto* save = new QPushButton(tr("Save signature…"));
+    auto* load = new QPushButton(tr("Load signature…"));
+    auto* verify = new QPushButton(tr("Verify"));
+    row->addWidget(sign); row->addWidget(save); row->addWidget(load); row->addWidget(verify);
+    lay->addLayout(row);
+    auto* status = Status();
+    lay->addWidget(status);
+    lay->addStretch();
+
+    connect(sign, &QPushButton::clicked, [this, addr, msg, sig, status] {
+        const std::string a = S(addr->text());
+        const std::string m = msg->toPlainText().toStdString();
+        RunInBackground(status, tr("Signing… (a Vault signature takes a few seconds)"), [this, a, m, sig] {
+            UniValue p(UniValue::VARR);
+            p.push_back(a);
+            p.push_back(m);
+            const QString s = Q(Rpc("signmessage", p).get_str());
+            QMetaObject::invokeMethod(sig, [sig, s] { sig->setPlainText(s); }, Qt::QueuedConnection);
+            return tr("Signed. Press \"Save signature…\" and send the file together with the message and the address.");
+        });
+    });
+    connect(save, &QPushButton::clicked, [this, addr, msg, sig, status] {
+        const QString f = QFileDialog::getSaveFileName(this, tr("Save signature"), "signed-message.txt", tr("Text (*.txt)"));
+        if (f.isEmpty()) return;
+        const std::string t = "Quidcoin signed message\naddress: " + S(addr->text()) + "\nsignature: " + S(sig->toPlainText()) +
+                              "\n----- message below this line, exactly -----\n" + msg->toPlainText().toStdString();
+        status->setText(WriteAll(f, t) ? tr("Saved %1").arg(f) : tr("Could not write %1").arg(f));
+    });
+    connect(load, &QPushButton::clicked, [this, addr, msg, sig, status] {
+        const QString f = QFileDialog::getOpenFileName(this, tr("Load signature"), QString(), tr("Text (*.txt);;All files (*)"));
+        if (f.isEmpty()) return;
+        const QString t = QString::fromUtf8(QByteArray::fromStdString(ReadAll(f)));
+        const QString marker = "\n----- message below this line, exactly -----\n";
+        const int cut = t.indexOf(marker);
+        const QString head = cut >= 0 ? t.left(cut) : t;
+        for (const QString& line : head.split('\n')) {
+            if (line.startsWith("address:")) addr->setText(line.mid(8).trimmed());
+            else if (line.startsWith("signature:")) sig->setPlainText(line.mid(10).trimmed());
+        }
+        if (cut >= 0) msg->setPlainText(t.mid(cut + marker.size()));
+        if (cut < 0 && sig->toPlainText().isEmpty()) sig->setPlainText(t.trimmed());
+        status->setText(tr("Loaded. Press Verify."));
+    });
+    connect(verify, &QPushButton::clicked, [this, addr, msg, sig, status] {
+        UniValue p(UniValue::VARR);
+        p.push_back(S(addr->text()));
+        p.push_back(S(sig->toPlainText()));
+        p.push_back(msg->toPlainText().toStdString());
+        RunInBackground(status, tr("Checking…"), [this, p] {
+            return Rpc("verifymessage", p, false).get_bool()
+                ? tr("VALID: this message was signed by the owner of %1.").arg(Q(p[0].get_str()))
+                : tr("NOT VALID: wrong address, wrong signature, or the message is not exactly the same.");
+        }, /*need_unlock=*/false);
+    });
+    return w;
+}
+
+QWidget* QuidToolsDialog::MakeEscrowTab()
+{
+    auto* w = new QWidget;
+    auto* lay = new QVBoxLayout(w);
+    lay->addWidget(Note(tr("Safe trade between strangers: the buyer pays into an escrow address that needs 2 of 3 signatures "
+                           "(buyer, seller, judge). If the deal goes well, buyer and seller release the coins to the seller. "
+                           "If not, the judge decides together with one of them. Nobody can take the coins alone.\n"
+                           "1. Each person makes an escrow key and shares only the PUBLIC key. 2. Everyone enters the 3 public keys in the same order "
+                           "and checks the escrow address is the same. 3. The buyer pays to it. 4. One person starts the release or refund, "
+                           "a second one adds a signature.")));
+    auto* mk = new QPushButton(tr("Make my escrow key and save it…"));
+    lay->addWidget(mk);
+    auto* form = new QFormLayout;
+    auto* buyer = new QLineEdit; auto* seller = new QLineEdit; auto* judge = new QLineEdit;
+    form->addRow(tr("Buyer public key"), buyer);
+    form->addRow(tr("Seller public key"), seller);
+    form->addRow(tr("Judge public key"), judge);
+    auto* seller_addr = new QLineEdit; auto* buyer_addr = new QLineEdit;
+    form->addRow(tr("Seller gets coins at"), seller_addr);
+    form->addRow(tr("Buyer refund address"), buyer_addr);
+    auto* keyfile = FileRow(this, form, tr("My escrow key file"), tr("Text (*.txt);;All files (*)"));
+    lay->addLayout(form);
+    auto* row = new QHBoxLayout;
+    auto* show = new QPushButton(tr("Show escrow address"));
+    auto* release = new QPushButton(tr("Start: release to seller"));
+    auto* refund = new QPushButton(tr("Start: refund to buyer"));
+    row->addWidget(show); row->addWidget(release); row->addWidget(refund);
+    lay->addLayout(row);
+    auto* hexbox = new QPlainTextEdit;
+    hexbox->setPlaceholderText(tr("Payment to pass on to a second person (or paste the one you received here)"));
+    hexbox->setMaximumHeight(100);
+    lay->addWidget(hexbox);
+    auto* row2 = new QHBoxLayout;
+    auto* savehex = new QPushButton(tr("Save payment to file…"));
+    auto* loadhex = new QPushButton(tr("Load payment from file…"));
+    auto* finish = new QPushButton(tr("Add my signature and send"));
+    row2->addWidget(savehex); row2->addWidget(loadhex); row2->addWidget(finish);
+    lay->addLayout(row2);
+    auto* status = Status();
+    lay->addWidget(status);
+
+    auto keys = [buyer, seller, judge] { return S(buyer->text()) + "," + S(seller->text()) + "," + S(judge->text()); };
+    connect(mk, &QPushButton::clicked, [this, status] {
+        const QString file = QFileDialog::getSaveFileName(this, tr("Save my escrow key (SECRET)"), "my-escrow-key.txt", tr("Text (*.txt)"));
+        if (file.isEmpty()) return;
+        try {
+            const UniValue k = Rpc("pqgetnewkey", UniValue(UniValue::VARR), false);
+            const std::string text = strprintf("Quidcoin escrow / vault key. SECRET: anyone with this file is one of the 3 signers.\npublic key: %s\nprivate key: %s\n",
+                                               k["pubkey"].get_str(), k["privkey"].get_str());
+            if (!WriteAll(file, text)) { status->setText(tr("Could not write the file.")); return; }
+            status->setText(tr("Saved. Your PUBLIC key (share this one): %1").arg(Q(k["pubkey"].get_str())));
+        } catch (const UniValue& e) {
+            status->setText(tr("Error: %1").arg(RpcError(e)));
+        }
+    });
+    connect(show, &QPushButton::clicked, [this, keys, status] {
+        try {
+            UniValue p(UniValue::VARR), a(UniValue::VARR);
+            for (const std::string& k : util::SplitString(keys(), ",")) a.push_back(k);
+            p.push_back(a);
+            status->setText(tr("Escrow address (the buyer pays here): %1").arg(Q(Rpc("pqcreatemultisig", p, false)["address"].get_str())));
+        } catch (const UniValue& e) {
+            status->setText(tr("Error: %1").arg(RpcError(e)));
+        }
+    });
+    auto start = [this, keys, keyfile, hexbox, status](QLineEdit* dest, QString what) {
+        const std::string d = S(dest->text()), kf = S(keyfile->text()), ks = keys();
+        if (d.empty()) { status->setText(tr("Enter the address that gets the coins.")); return; }
+        if (QMessageBox::question(this, tr("Escrow"), tr("%1: start paying everything in the escrow to\n%2 ?").arg(what).arg(Q(d))) != QMessageBox::Yes) return;
+        RunInBackground(status, tr("Finding the escrow coins and signing…"), [this, d, kf, ks, hexbox] {
+            UniValue p(UniValue::VARR);
+            p.push_back(ks); p.push_back(d); p.push_back("all"); p.push_back(kf);
+            const UniValue r = Rpc("sharedvaultpay", p, false);
+            const QString hex = Q(r["hex"].get_str());
+            QMetaObject::invokeMethod(hexbox, [hexbox, hex] { hexbox->setPlainText(hex); }, Qt::QueuedConnection);
+            return tr("Signed once (%1 QDC, fee %2 QDC). Save the payment to a file and send it to a second person.")
+                .arg(Q(r["amount"].getValStr())).arg(Q(r["fee"].getValStr()));
+        }, /*need_unlock=*/false);
+    };
+    connect(release, &QPushButton::clicked, [start, seller_addr] { start(seller_addr, QObject::tr("Release to seller")); });
+    connect(refund, &QPushButton::clicked, [start, buyer_addr] { start(buyer_addr, QObject::tr("Refund to buyer")); });
+    connect(savehex, &QPushButton::clicked, [this, hexbox, status] {
+        const QString f = QFileDialog::getSaveFileName(this, tr("Save payment"), "escrow-payment.txt", tr("Text (*.txt)"));
+        if (f.isEmpty()) return;
+        status->setText(WriteAll(f, S(hexbox->toPlainText()) + "\n") ? tr("Saved %1").arg(f) : tr("Could not write %1").arg(f));
+    });
+    connect(loadhex, &QPushButton::clicked, [this, hexbox] {
+        const QString f = QFileDialog::getOpenFileName(this, tr("Load payment"), QString(), tr("Text (*.txt);;All files (*)"));
+        if (!f.isEmpty()) hexbox->setPlainText(QString::fromStdString(ReadAll(f)).trimmed());
+    });
+    connect(finish, &QPushButton::clicked, [this, keys, keyfile, hexbox, status] {
+        const std::string kf = S(keyfile->text()), ks = keys(), hex = S(hexbox->toPlainText());
+        if (hex.empty()) { status->setText(tr("Paste or load the payment first.")); return; }
+        RunInBackground(status, tr("Signing…"), [this, kf, ks, hex] {
+            UniValue p(UniValue::VARR);
+            p.push_back(ks); p.push_back(hex); p.push_back(kf);
+            const UniValue r = Rpc("sharedvaultsign", p, false);
+            if (!r["complete"].get_bool()) return tr("Still needs another signature (or the keys or their order do not match).");
+            return tr("Sent: %1").arg(Q(r["txid"].get_str()));
+        }, /*need_unlock=*/false);
+    });
+    return w;
+}
+
+QWidget* QuidToolsDialog::MakeInheritanceTab()
+{
+    auto* w = new QWidget;
+    auto* lay = new QVBoxLayout(w);
+    lay->addWidget(Note(tr("Leave coins to someone (an heir) without giving them your keys. The wallet makes a signed payment to the heir "
+                           "that the network accepts only from a date you choose, and saves it as a letter file. Give the letter to the heir "
+                           "(or keep it with your will).\n"
+                           "Until that date the coins stay yours. To change the heir, the amount or the date: Cancel the letter "
+                           "(the coins come back to a new address of yours) and make a new one. Make a new letter if you get more coins later: "
+                           "a letter only covers the coins it names.\n"
+                           "For more safety, keep the coins in a Shared vault (2 of 3) with people you trust.")));
+    auto* form = new QFormLayout;
+    auto* heir = new QLineEdit;
+    heir->setPlaceholderText(tr("the heir's qd1z… or qd1r… address"));
+    auto* name = new QLineEdit;
+    auto* amount = new QLineEdit;
+    auto* all = new QRadioButton(tr("All my coins (spendable now)"));
+    auto* some = new QRadioButton(tr("This amount (QDC):"));
+    some->setChecked(true);
+    auto* amrow = new QHBoxLayout;
+    amrow->addWidget(some); amrow->addWidget(amount); amrow->addWidget(all);
+    auto* when = new QDateTimeEdit(QDateTime::currentDateTime().addYears(5));
+    when->setCalendarPopup(true);
+    form->addRow(tr("Heir's name (for the letter)"), name);
+    form->addRow(tr("Heir's address"), heir);
+    form->addRow(tr("Amount"), amrow);
+    form->addRow(tr("Valid from (about)"), when);
+    lay->addLayout(form);
+    auto* make = new QPushButton(tr("Make and save the heir's letter…"));
+    auto* cancel = new QPushButton(tr("Cancel a letter (coins come back to me)…"));
+    lay->addWidget(make);
+    lay->addWidget(cancel);
+    auto* status = Status();
+    lay->addWidget(status);
+    lay->addStretch();
+
+    connect(make, &QPushButton::clicked, [this, heir, name, amount, all, when, status] {
+        const std::string to = S(heir->text()), who = S(name->text()).empty() ? "my heir" : S(name->text());
+        const bool everything = all->isChecked();
+        const std::string amt = S(amount->text());
+        const QDateTime date = when->dateTime();
+        const int64_t secs = QDateTime::currentDateTime().secsTo(date);
+        if (to.empty() || (!everything && amt.empty())) { status->setText(tr("Enter the heir's address and the amount.")); return; }
+        if (secs < 3600) { status->setText(tr("Choose a date in the future.")); return; }
+        const QString file = QFileDialog::getSaveFileName(this, tr("Save the heir's letter"), "inheritance-letter.txt", tr("Text (*.txt)"));
+        if (file.isEmpty()) return;
+        RunInBackground(status, tr("Making the payment…"), [this, file, to, who, everything, amt, date, secs] {
+            std::string amount_str = amt;
+            if (everything) {
+                // Coins already set aside (locked) for another letter are not listed, so they are not counted.
+                CAmount sum{0};
+                for (const UniValue& u : Rpc("listunspent", UniValue(UniValue::VARR)).getValues()) {
+                    if (u["spendable"].get_bool()) sum += AmountFromValue(u["amount"]);
+                }
+                if (sum <= 0) return tr("No spendable coins (new coins need a confirmation, mined coins 500 blocks).");
+                amount_str = FormatMoney(sum);
+            }
+            UniValue p(UniValue::VARR);
+            p.push_back(to);
+            p.push_back(UniValue(UniValue::VNUM, amount_str));
+            p.push_back(int(secs / 300) + 1); // ~5 minutes per block
+            p.push_back(everything);
+            const UniValue r = Rpc("sendtimelocked", p);
+            const int unlock = r["valid_from_block"].getInt<int>();
+            const std::string text = strprintf(
+                "QUIDCOIN INHERITANCE LETTER for %s\n"
+                "Coins: %s QDC%s to address %s\n"
+                "Valid from block %d (about %s).\n\n"
+                "WHAT TO DO (heir): after that date, install the Quidcoin Wallet, let it sync, then\n"
+                "  Quidcoin tools > Time-locked payment > Send a saved payment now..., and choose this file.\n"
+                "  Or in PowerShell: quidcoin-cli sendrawtransaction <the long line below>\n"
+                "If it says \"too early\", wait and try again later. If it says the coins are spent, the giver changed the plan.\n\n"
+                "Payment (keep this line exactly):\n%s\n",
+                who, amount_str, everything ? " (all, fee already taken out)" : "", to, unlock,
+                date.toString("yyyy-MM-dd").toStdString(), r["hex"].get_str());
+            if (!WriteAll(file, text)) return tr("Could not write %1. Use Cancel a letter with the payment from the wallet if needed.").arg(file);
+            return tr("Saved the letter %1. It works from block %2 (about %3). The coins are set aside in this wallet.")
+                .arg(file).arg(unlock).arg(date.toString("yyyy-MM-dd"));
+        });
+    });
+    connect(cancel, &QPushButton::clicked, [this, status] {
+        const QString f = QFileDialog::getOpenFileName(this, tr("Letter or saved payment to cancel"), QString(), tr("Text (*.txt);;All files (*)"));
+        if (f.isEmpty()) return;
+        if (QMessageBox::question(this, tr("Cancel"), tr("Cancel this letter? Its coins move to a new address of this wallet now (small fee), "
+                                                         "and the letter can never be used.")) != QMessageBox::Yes) return;
+        const std::string path = f.toStdString();
+        RunInBackground(status, tr("Cancelling…"), [this, path] {
+            UniValue p(UniValue::VARR);
+            p.push_back(path);
+            const UniValue r = Rpc("canceltimelocked", p);
+            return tr("Cancelled. Coins moved back to %1 (transaction %2). The old letter will not work any more.")
+                .arg(Q(r["address"].get_str())).arg(Q(r["txid"].get_str()));
+        });
+    });
+    return w;
+}
+
+QWidget* QuidToolsDialog::MakeCertificateTab()
+{
+    auto* w = new QWidget;
+    auto* lay = new QVBoxLayout(w);
+    lay->addWidget(Note(tr("Check a certificate, diploma, contract or any file: the wallet searches the whole chain for the file's fingerprint "
+                           "and shows when it was first stamped. No transaction id needed. The file never leaves your computer. "
+                           "For a Private stamp, also choose its .qdcsalt file.")));
+    auto* form = new QFormLayout;
+    auto* file = FileRow(this, form, tr("File"), tr("All files (*)"));
+    auto* salt = FileRow(this, form, tr("Salt file (only Private stamps)"), tr("Salt files (*.qdcsalt);;All files (*)"));
+    lay->addLayout(form);
+    auto* check = new QPushButton(tr("Search the chain"));
+    auto* save = new QPushButton(tr("Save a check report…"));
+    save->setEnabled(false);
+    auto* row = new QHBoxLayout;
+    row->addWidget(check); row->addWidget(save);
+    lay->addLayout(row);
+    auto* status = Status();
+    lay->addWidget(status);
+    lay->addStretch();
+    auto report = std::make_shared<std::string>();
+
+    connect(check, &QPushButton::clicked, [this, file, salt, status, save, report] {
+        const std::string f = S(file->text()), sf = S(salt->text());
+        if (f.empty()) { status->setText(tr("Choose a file.")); return; }
+        save->setEnabled(false);
+        const QString fname = QFileInfo(file->text()).fileName();
+        RunInBackground(status, tr("Searching every block…"), [this, f, sf, fname, save, report] {
+            UniValue p(UniValue::VARR);
+            p.push_back(f);
+            p.push_back(sf);
+            const UniValue r = Rpc("findstamp", p, false);
+            std::string rep = strprintf("Quidcoin timestamp check\nchecked on: %s UTC\nfile: %s\nfingerprint (SHA-256%s): %s\nresult: %s\n",
+                                        QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm").toStdString(), fname.toStdString(),
+                                        sf.empty() ? "" : ", salted", r["fingerprint"].get_str(), r["message"].get_str());
+            for (const UniValue& s : r["stamps"].getValues()) {
+                rep += strprintf("  block %d, %s UTC, transaction %s\n", s["height"].getInt<int>(), s["time"].get_str(), s["txid"].get_str());
+            }
+            rep += "Anyone can repeat this check with the same file: quidcoin-cli findstamp <file>\n";
+            *report = rep;
+            QMetaObject::invokeMethod(save, [save] { save->setEnabled(true); }, Qt::QueuedConnection);
+            return Q(r["message"].get_str());
+        }, /*need_unlock=*/false);
+    });
+    connect(save, &QPushButton::clicked, [this, status, report] {
+        const QString f = QFileDialog::getSaveFileName(this, tr("Save check report"), "timestamp-check.txt", tr("Text (*.txt)"));
+        if (f.isEmpty()) return;
+        status->setText(WriteAll(f, *report) ? tr("Saved %1").arg(f) : tr("Could not write %1").arg(f));
     });
     return w;
 }

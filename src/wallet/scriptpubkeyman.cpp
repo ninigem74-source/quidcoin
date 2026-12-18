@@ -1268,6 +1268,12 @@ int64_t DescriptorScriptPubKeyMan::GetTimeFirstKey() const
     return m_wallet_descriptor.creation_time;
 }
 
+bool DescriptorScriptPubKeyMan::SignQuidMessage(const CScript& script, const uint256& hash, std::vector<unsigned char>& blob) const
+{
+    std::unique_ptr<FlatSigningProvider> provider{GetSigningProvider(script, /*include_private=*/true)};
+    return provider && QuidMessageSign(*provider, script, hash, blob);
+}
+
 std::unique_ptr<FlatSigningProvider> DescriptorScriptPubKeyMan::GetSigningProvider(const CScript& script, bool include_private) const
 {
     LOCK(cs_desc_man);

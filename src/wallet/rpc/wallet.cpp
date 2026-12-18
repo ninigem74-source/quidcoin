@@ -1113,6 +1113,7 @@ RPCMethod sendtoaddress();
 RPCMethod senddata();
 RPCMethod stampfile();
 RPCMethod sendtimelocked();
+RPCMethod canceltimelocked();
 RPCMethod sendmany();
 RPCMethod fundrawtransaction();
 RPCMethod bumpfee();
@@ -1188,6 +1189,7 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &senddata},
         {"wallet", &stampfile},
         {"wallet", &sendtimelocked},
+        {"wallet", &canceltimelocked},
         {"wallet", &setlabel},
         {"wallet", &setwalletflag},
         {"wallet", &signmessage},

@@ -1948,6 +1948,7 @@ RPCMethod sendtimelocked()
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "who gets the coins"},
             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "amount in QDC"},
             {"blocks", RPCArg::Type::NUM, RPCArg::Optional::NO, "how many blocks from now it becomes valid"},
+            {"subtractfee", RPCArg::Type::BOOL, RPCArg::Default{false}, "true: the fee comes out of the amount (use it to give your whole balance)"},
         },
         RPCResult{RPCResult::Type::OBJ, "", "", {
             {RPCResult::Type::NUM, "valid_from_block", "first block it can go into"},
@@ -1966,6 +1967,11 @@ RPCMethod sendtimelocked()
             UniValue opts(UniValue::VOBJ);
             opts.pushKV("locktime", unlock);
             opts.pushKV("add_to_wallet", false);
+            if (!request.params[3].isNull() && request.params[3].get_bool()) {
+                UniValue sub(UniValue::VARR);
+                sub.push_back(0);
+                opts.pushKV("subtract_fee_from_outputs", sub);
+            }
             JSONRPCRequest req{request};
             req.strMethod = "send";
             req.params = UniValue(UniValue::VARR);
@@ -1985,6 +1991,86 @@ RPCMethod sendtimelocked()
             UniValue res(UniValue::VOBJ);
             res.pushKV("valid_from_block", unlock);
             res.pushKV("hex", hex);
+            return res;
+        },
+    };
+}
+
+RPCMethod getnewaddress();
+
+RPCMethod canceltimelocked()
+{
+    return RPCMethod{
+        "canceltimelocked",
+        "Cancel a time-locked payment made by this wallet (for example to change the heir or the date). "
+        "Its coins are moved to a new address of this wallet now, so the saved payment can never be sent. "
+        "Then make a new one with sendtimelocked.\n",
+        {
+            {"hex", RPCArg::Type::STR, RPCArg::Optional::NO, "the saved payment (hex), or the path of the file holding it"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR_HEX, "txid", "the payment that moved the coins back to you"},
+            {RPCResult::Type::STR, "address", "the new address of this wallet"}}},
+        RPCExamples{HelpExampleCli("canceltimelocked", "C:\\Quidcoin\\time-locked-payment.txt")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+            if (!pwallet) return UniValue::VNULL;
+            pwallet->BlockUntilSyncedToCurrentChain();
+            std::string hex{util::TrimString(request.params[0].get_str())};
+            if (!IsHex(hex)) {
+                std::ifstream f{static_cast<const std::filesystem::path&>(fs::u8path(hex))};
+                if (!f) throw JSONRPCError(RPC_INVALID_PARAMETER, "Give the payment hex or the path of the file holding it");
+                const std::string all{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+                hex.clear();
+                for (const std::string& w : util::SplitString(all, " \n\r\t,\"{}:")) {
+                    if (w.size() > hex.size() && IsHex(w)) hex = w;
+                }
+            }
+            CMutableTransaction mtx;
+            if (hex.empty() || !DecodeHexTx(mtx, hex)) throw JSONRPCError(RPC_DESERIALIZATION_ERROR, "Could not read the payment");
+            UniValue ins(UniValue::VARR);
+            {
+                LOCK(pwallet->cs_wallet);
+                for (const CTxIn& in : mtx.vin) {
+                    if (!pwallet->GetWalletTx(in.prevout.hash) || pwallet->IsSpent(in.prevout)) {
+                        throw JSONRPCError(RPC_INVALID_PARAMETER, "Its coins are not in this wallet or are already spent (it may have been sent or cancelled already)");
+                    }
+                }
+                for (const CTxIn& in : mtx.vin) {
+                    pwallet->UnlockCoin(in.prevout);
+                    UniValue x(UniValue::VOBJ);
+                    x.pushKV("txid", in.prevout.hash.GetHex());
+                    x.pushKV("vout", uint64_t(in.prevout.n));
+                    ins.push_back(x);
+                }
+            }
+            JSONRPCRequest areq{request};
+            areq.strMethod = "getnewaddress";
+            areq.params = UniValue(UniValue::VARR);
+            const std::string addr{getnewaddress().HandleRequest(areq).get_str()};
+            UniValue recips(UniValue::VARR);
+            recips.push_back(addr);
+            UniValue opts(UniValue::VOBJ);
+            opts.pushKV("inputs", ins);
+            JSONRPCRequest req{request};
+            req.strMethod = "sendall";
+            req.params = UniValue(UniValue::VARR);
+            req.params.push_back(recips);
+            req.params.push_back(NullUniValue);
+            req.params.push_back("unset");
+            req.params.push_back(NullUniValue);
+            req.params.push_back(opts);
+            UniValue r;
+            try {
+                r = sendall().HandleRequest(req);
+            } catch (...) {
+                LOCK(pwallet->cs_wallet);
+                for (const CTxIn& in : mtx.vin) pwallet->LockCoin(in.prevout, /*persist=*/true);
+                throw;
+            }
+            UniValue res(UniValue::VOBJ);
+            res.pushKV("txid", r["txid"]);
+            res.pushKV("address", addr);
             return res;
         },
     };

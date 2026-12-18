@@ -7,10 +7,10 @@ OutFile "Quidcoin-Wallet-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Quidcoin Wallet"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "0.4.0.0"
+VIProductVersion "0.5.0.0"
 VIAddVersionKey "ProductName" "Quidcoin Wallet"
 VIAddVersionKey "FileDescription" "Quidcoin Wallet setup"
-VIAddVersionKey "FileVersion" "0.4.0"
+VIAddVersionKey "FileVersion" "0.5.0"
 VIAddVersionKey "LegalCopyright" "MIT licence, the Quidcoin developers"
 !define MUI_ICON "quidcoin.ico"
 !define MUI_UNICON "quidcoin.ico"
@@ -54,7 +54,7 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayName" "Quidcoin Wallet"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayIcon" "$INSTDIR\Quidcoin Wallet.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayVersion" "0.4.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "DisplayVersion" "0.5.0"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuidcoinWallet" "NoRepair" 1
 SectionEnd

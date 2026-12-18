@@ -1,6 +1,6 @@
 # Quidcoin (QDC)
 
-**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node 0.4 for Windows, Linux and ARM64 (phone) is in release-files. [Wallet 0.4 Setup](release-files/Quidcoin-Wallet-Setup.exe): close the old wallet first, then install over it.
+**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node 0.4 for Windows, Linux and ARM64 (phone) is in release-files. [Wallet 0.5 Setup](release-files/Quidcoin-Wallet-Setup.exe) (new real-life tools, [see below](#new-in-wallet-05-real-life-uses)): close the old wallet first, then install over it.
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
@@ -16,6 +16,18 @@ Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (
 
 The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 5555 update).
 
+## New in Wallet 0.5: real-life uses
+
+No fork: the chain rules do not change. Install `release-files/Quidcoin-Wallet-Setup.exe` over the old wallet (your coins stay). Every tool is in **File > Quidcoin tools...** and also works from PowerShell without the wallet window. Step by step: [Quidcoin-Wallet-0.5-Manual.txt](release-files/Quidcoin-Wallet-0.5-Manual.txt).
+
+* **Prove an address is yours (Sign / verify message).** Sign a short text with your address; anyone can check it with the address and the same text. Use it to show a buyer, a shop or a forum that you own the coins, without moving them. Works with Vault (qd1z) and Fast (qd1r) addresses, with the same quantum-safe signatures as payments. Command: `signmessage` / `verifymessage`.
+* **Trade safely with a stranger (Escrow).** The buyer pays into an address that needs 2 of 3 signatures: buyer, seller and a judge both agree on. If the deal goes well, buyer and seller release the coins to the seller. If not, the judge decides together with one of them. Nobody can run away with the coins alone, and the judge never holds them. Commands: `sharedvaultpay`, `sharedvaultsign` (also for any Shared vault).
+* **Leave coins to family (Inheritance).** The wallet signs a payment to your heir that the network accepts only from a date you choose, and saves it as a letter file with plain instructions. You keep full control until then; to change the heir, the amount or the date, cancel the letter (the coins come back to you) and make a new one. The heir never needs your keys. Commands: `sendtimelocked`, `canceltimelocked`.
+* **Check a certificate or document (Certificate check).** Someone shows you a diploma, contract, invoice or photo and says it was stamped. Choose the file: the wallet searches the whole chain for its fingerprint and shows when it was first stamped. No transaction id needed, the file never leaves your computer, and if one letter was changed it is NOT FOUND. Works for private (salted) stamps with their `.qdcsalt` file. Command: `findstamp`.
+* **Ask for an exact amount (Payment request QR).** A shop or a friend enters the amount and a note and shows a QR code (Receive tab); the payer scans it and everything is filled in. Command: `paymentrequest` makes the `quidcoin:` link.
+
+The new commands are in Wallet 0.5 and in the Windows node zip (`Quidcoin-windows-x64.zip`); the Linux and ARM64 node files are still 0.4 (they work, without these commands). Built with AI assistance. No guarantees.
+
 ## Wallet tools (real-life uses)
 
 In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for all of them: `release-files/Quidcoin-Update-3000-Manual.txt`.
@@ -28,6 +40,10 @@ In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for 
 | **Shared vault (2 of 3)** | Family or shop money that needs 2 of 3 people to spend | Each person makes a vault key; paste the 3 public keys > vault address. To spend: person 1 signs, person 2 adds a signature and sends |
 | **Text** | A public message or record kept in the chain forever, exactly as written | Write the text > Save this text in the chain. Read: paste a transaction id > Read |
 | **Import key file** | Move coins from old key CSV files (pqgetnewkey, PowerShell wallet) into this wallet | Choose the CSV > Find coins > Move them into this wallet |
+| **Sign / verify message** (0.5) | Prove an address is yours without moving coins | Write a text > Sign > Save signature. Others: Load signature > Verify |
+| **Escrow** (0.5) | Safe trade: buyer, seller, judge, any 2 of 3 release the coins | 3 public keys > escrow address > buyer pays. Release or refund: one person starts, a second adds a signature |
+| **Inheritance** (0.5) | Coins go to an heir from a date; you keep control until then | Heir address, amount, date > save the letter. Change your mind: Cancel a letter |
+| **Certificate check** (0.5) | Check when a file was first stamped, without a transaction id | Choose the file (and .qdcsalt for private stamps) > Search the chain |
 | **Mining addresses** | Mine each block to a new address of this wallet | Choose how many > Make and save the list > start the node with `-mineaddressfile=<list>` |
 
 Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (until block 5555 rounded up to 10 KB, about 7 QDC for a timestamp; from 5555 counted per 100 bytes, about 0.07 QDC) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
@@ -112,6 +128,8 @@ _Screenshots from a test wallet on a private test chain (test addresses start wi
 Coins on keys made by the older PowerShell wallet or `pqgetnewkey` (CSV files) can be moved in: File > Quidcoin tools... > Import key file.
 
 New in 0.3.1: **Explorer** button in the top bar. It reads your own node (nothing online): latest blocks with kind (RandomX or SHA-256) and who was paid, both difficulties, network speed, peers, and search by block height, block hash or transaction id. To update, close the wallet and install the new Setup over the old one; your wallet and coins stay.
+
+New in 0.5: four more tools in File > Quidcoin tools (Sign / verify message, Escrow, Inheritance, Certificate check), and the tools open in their own window that you can move and minimise. See [New in Wallet 0.5](#new-in-wallet-05-real-life-uses).
 
 New in 0.4: **File > Network and sharing**: choose Tor (default, private), Clearnet (faster, shows your IP) or Both; share your node link and QR code; announce your node on the chain; add a friend's node. A chain-split warning with a Switch button. Cheaper Timestamp and Text from block 5555. Close the old wallet (File > Exit) before installing.
 

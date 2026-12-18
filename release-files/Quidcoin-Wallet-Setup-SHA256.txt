@@ -1,1 +1,1 @@
-f168af4aae5c9d5b55845c9f3eb77fbd0326d133ae6658088c8b406e89ab50e1  Quidcoin-Wallet-Setup.exe
+cb8bcb804049e794c25e8d9a5617b11097e37677a49dab9a2a1914197b27acdc  Quidcoin-Wallet-Setup.exe

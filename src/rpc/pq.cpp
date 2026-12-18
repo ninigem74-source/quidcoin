@@ -24,6 +24,7 @@
 #include <script/sign.h>
 #include <support/cleanse.h>
 #include <util/strencodings.h>
+#include <util/moneystr.h>
 #include <util/string.h>
 #include <util/translation.h>
 #include <common/messages.h>
@@ -613,6 +614,324 @@ static RPCMethod sweepkeyfile()
     };
 }
 
+// ---- Wallet 0.5 tools (no consensus change) ----
+
+namespace {
+UniValue CallRpc(const JSONRPCRequest& request, const std::string& method, UniValue params)
+{
+    JSONRPCRequest req{request};
+    req.strMethod = method;
+    req.params = std::move(params);
+    req.mode = JSONRPCRequest::EXECUTE;
+    return tableRPC.execute(req);
+}
+
+//! A 128-byte Vault private key, given as hex or as a key file (the first 256-hex-character word in it).
+std::vector<unsigned char> VaultKeyFromArg(const std::string& arg)
+{
+    std::string text{util::TrimString(arg)};
+    if (!(text.size() == 256 && IsHex(text))) {
+        std::ifstream f{static_cast<const std::filesystem::path&>(fs::u8path(text))};
+        if (!f) throw JSONRPCError(RPC_INVALID_PARAMETER, "Give your vault private key (256 hex characters) or the path of your vault key file");
+        std::string all{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+        text.clear();
+        for (const std::string& w : util::SplitString(all, " \n\r\t,\"{}:")) {
+            if (w.size() == 256 && IsHex(w)) { text = w; break; }
+        }
+        if (text.empty()) throw JSONRPCError(RPC_INVALID_PARAMETER, "No private key found in that key file");
+    }
+    return ParseHex(text);
+}
+
+UniValue SignVault(const JSONRPCRequest& request, const UniValue& keys, const std::string& hex, std::vector<unsigned char> sk)
+{
+    UniValue p(UniValue::VARR), privs(UniValue::VARR), sets(UniValue::VARR);
+    privs.push_back(HexStr(sk));
+    memory_cleanse(sk.data(), sk.size());
+    sets.push_back(keys);
+    p.push_back(hex);
+    p.push_back(privs);
+    p.push_back(sets);
+    return CallRpc(request, "pqsignrawtransaction", p);
+}
+
+std::vector<unsigned char> FileFingerprint(const std::string& path, const UniValue& saltfile)
+{
+    std::vector<unsigned char> salt;
+    if (!saltfile.isNull() && !saltfile.get_str().empty()) {
+        std::ifstream sf{static_cast<const std::filesystem::path&>(fs::u8path(saltfile.get_str()))};
+        if (!sf) throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot read the salt file");
+        std::string line;
+        while (std::getline(sf, line)) {
+            line = util::TrimString(line);
+            if (line.starts_with("salt:")) {
+                const std::string hex{util::TrimString(line.substr(5))};
+                if (hex.size() == 64 && IsHex(hex)) salt = ParseHex(hex);
+            }
+        }
+        if (salt.empty()) throw JSONRPCError(RPC_INVALID_PARAMETER, "No salt in the salt file");
+    }
+    std::ifstream f{static_cast<const std::filesystem::path&>(fs::u8path(path)), std::ios::binary};
+    if (!f) throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot read the file");
+    CSHA256 h;
+    h.Write(salt.data(), salt.size());
+    std::vector<char> buf(1 << 20);
+    while (f) {
+        f.read(buf.data(), buf.size());
+        h.Write(reinterpret_cast<const unsigned char*>(buf.data()), f.gcount());
+    }
+    std::vector<unsigned char> out(32);
+    h.Finalize(out.data());
+    return out;
+}
+
+//! The 3 public keys as one text: "pk1,pk2,pk3" (commas or spaces), or a JSON list.
+UniValue KeysFromArg(const UniValue& v)
+{
+    if (v.isArray()) return v;
+    UniValue a(UniValue::VARR);
+    for (const std::string& w : util::SplitString(v.get_str(), " ,;\n\r\t[]\"")) {
+        if (!w.empty()) a.push_back(w);
+    }
+    if (a.size() != 3) throw JSONRPCError(RPC_INVALID_PARAMETER, "Give exactly 3 public keys, separated by commas, in the same order as when the vault was made");
+    return a;
+}
+
+std::string UriEncode(const std::string& in)
+{
+    std::string out;
+    for (const unsigned char c : in) {
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '.' || c == '~') out += char(c);
+        else out += strprintf("%%%02X", c);
+    }
+    return out;
+}
+} // namespace
+
+static RPCMethod sharedvaultpay()
+{
+    return RPCMethod{
+        "sharedvaultpay",
+        "Start a payment from a 2-of-3 shared vault (also used for escrow: buyer, seller, judge). "
+        "Finds the vault's coins, makes the payment and adds YOUR signature. Pass the result (hex) to a second vault owner, "
+        "who finishes it with sharedvaultsign. Fee: about 3 satoshi per byte.\n",
+        {
+            {"pubkeys", RPCArg::Type::STR, RPCArg::Optional::NO, "the 3 public keys separated by commas (pk1,pk2,pk3), same order as when the vault was made"},
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "who gets the coins"},
+            {"amount", RPCArg::Type::STR, RPCArg::Optional::NO, "amount in QDC, or \"all\" (everything in the vault, minus the fee)"},
+            {"mykey", RPCArg::Type::STR, RPCArg::Optional::NO, "your vault private key (hex) or the path of your vault key file"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR, "vault", "the vault address"},
+            {RPCResult::Type::STR_AMOUNT, "amount", "amount paid"},
+            {RPCResult::Type::STR_AMOUNT, "fee", "fee"},
+            {RPCResult::Type::STR_HEX, "hex", "the payment with your signature: give it to a second owner"},
+            {RPCResult::Type::BOOL, "complete", "true only if it is already fully signed"}}},
+        RPCExamples{HelpExampleCli("sharedvaultpay", "pk1,pk2,pk3 qd1z... all C:\\Quidcoin\\my-vault-key.txt")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            const UniValue keys{KeysFromArg(request.params[0])};
+            std::vector<unsigned char> sk{VaultKeyFromArg(request.params[3].get_str())};
+            UniValue mp(UniValue::VARR);
+            mp.push_back(keys);
+            const std::string vault{CallRpc(request, "pqcreatemultisig", mp)["address"].get_str()};
+            UniValue sp(UniValue::VARR), descs(UniValue::VARR);
+            descs.push_back("addr(" + vault + ")");
+            sp.push_back("start");
+            sp.push_back(descs);
+            const UniValue scan{CallRpc(request, "scantxoutset", sp)};
+            UniValue ins(UniValue::VARR);
+            CAmount total{0};
+            for (const UniValue& u : scan["unspents"].getValues()) {
+                UniValue x(UniValue::VOBJ);
+                x.pushKV("txid", u["txid"]);
+                x.pushKV("vout", u["vout"]);
+                ins.push_back(x);
+                total += AmountFromValue(u["amount"]);
+            }
+            if (ins.empty()) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "The vault " + vault + " has no coins (or they are not confirmed yet)");
+            // One full 2-of-3 witness (~15,000 vbytes); later inputs from the same vault share it (block 5555 rule).
+            const CAmount fee{45600 + CAmount(ins.size() - 1) * 600 + 1200};
+            const std::string amt{util::TrimString(request.params[2].get_str())};
+            const bool all{ToLower(amt) == "all"};
+            const CAmount want{all ? total - fee : AmountFromValue(UniValue(UniValue::VNUM, amt))};
+            if (want <= 0 || total < want + fee) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, strprintf("Not enough in the vault (%s QDC, fee %s QDC)", FormatMoney(total), FormatMoney(fee)));
+            UniValue outs(UniValue::VARR), o1(UniValue::VOBJ), o2(UniValue::VOBJ);
+            o1.pushKV(request.params[1].get_str(), ValueFromAmount(want));
+            outs.push_back(o1);
+            const CAmount change{total - want - fee};
+            if (change > 100000) { o2.pushKV(vault, ValueFromAmount(change)); outs.push_back(o2); }
+            UniValue cp(UniValue::VARR);
+            cp.push_back(ins);
+            cp.push_back(outs);
+            const std::string raw{CallRpc(request, "createrawtransaction", cp).get_str()};
+            const UniValue sig{SignVault(request, keys, raw, std::move(sk))};
+            UniValue r(UniValue::VOBJ);
+            r.pushKV("vault", vault);
+            r.pushKV("amount", ValueFromAmount(want));
+            r.pushKV("fee", ValueFromAmount(total - want - (change > 100000 ? change : 0)));
+            r.pushKV("hex", sig["hex"]);
+            r.pushKV("complete", sig["complete"]);
+            return r;
+        },
+    };
+}
+
+static RPCMethod sharedvaultsign()
+{
+    return RPCMethod{
+        "sharedvaultsign",
+        "Second owner of a 2-of-3 shared vault (or escrow): add your signature to a payment started with sharedvaultpay, "
+        "and send it to the network when it is complete.\n",
+        {
+            {"pubkeys", RPCArg::Type::STR, RPCArg::Optional::NO, "the 3 public keys separated by commas (pk1,pk2,pk3), same order as when the vault was made"},
+            {"hex", RPCArg::Type::STR, RPCArg::Optional::NO, "the payment you received (hex), or the path of a file holding it"},
+            {"mykey", RPCArg::Type::STR, RPCArg::Optional::NO, "your vault private key (hex) or the path of your vault key file"},
+            {"send", RPCArg::Type::BOOL, RPCArg::Default{true}, "send it when complete"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::BOOL, "complete", "true if both signatures are there"},
+            {RPCResult::Type::STR_HEX, "txid", /*optional=*/true, "set when it was sent"},
+            {RPCResult::Type::STR_HEX, "hex", "the payment"}}},
+        RPCExamples{HelpExampleCli("sharedvaultsign", "pk1,pk2,pk3 C:\\Quidcoin\\payment.txt C:\\Quidcoin\\my-vault-key.txt")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            std::string hex{util::TrimString(request.params[1].get_str())};
+            if (!IsHex(hex)) {
+                std::ifstream f{static_cast<const std::filesystem::path&>(fs::u8path(hex))};
+                if (!f) throw JSONRPCError(RPC_INVALID_PARAMETER, "Give the payment hex or the path of a file holding it");
+                std::string all{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+                hex.clear();
+                for (const std::string& w : util::SplitString(all, " \n\r\t,\"{}:")) {
+                    if (w.size() > hex.size() && IsHex(w)) hex = w;
+                }
+            }
+            const UniValue sig{SignVault(request, KeysFromArg(request.params[0]), hex, VaultKeyFromArg(request.params[2].get_str()))};
+            UniValue r(UniValue::VOBJ);
+            r.pushKV("complete", sig["complete"]);
+            if (sig["complete"].get_bool() && (request.params[3].isNull() || request.params[3].get_bool())) {
+                UniValue p(UniValue::VARR);
+                p.push_back(sig["hex"]);
+                r.pushKV("txid", CallRpc(request, "sendrawtransaction", p));
+            }
+            r.pushKV("hex", sig["hex"]);
+            return r;
+        },
+    };
+}
+
+static RPCMethod findstamp()
+{
+    return RPCMethod{
+        "findstamp",
+        "Certificate check: search the whole chain for a file's fingerprint (no transaction id needed). "
+        "Shows every transaction that holds it, oldest first. For a private stamp give the .qdcsalt file too. "
+        "Works without -txindex. Takes a few seconds on a long chain.\n",
+        {
+            {"file", RPCArg::Type::STR, RPCArg::Optional::NO, "full path of the file, or a 64-character fingerprint"},
+            {"saltfile", RPCArg::Type::STR, RPCArg::Default{""}, "the .qdcsalt file (private stamps only)"},
+            {"from_height", RPCArg::Type::NUM, RPCArg::Default{0}, "start the search at this block"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR_HEX, "fingerprint", "the fingerprint searched for"},
+            {RPCResult::Type::BOOL, "found", "true if it is in the chain"},
+            {RPCResult::Type::ARR, "stamps", "", {{RPCResult::Type::OBJ, "", "", {
+                {RPCResult::Type::STR_HEX, "txid", "transaction"},
+                {RPCResult::Type::NUM, "height", "block height"},
+                {RPCResult::Type::NUM_TIME, "blocktime", "block time"},
+                {RPCResult::Type::STR, "time", "block time as text (UTC)"}}}}},
+            {RPCResult::Type::STR, "message", "plain answer"}}},
+        RPCExamples{HelpExampleCli("findstamp", "C:\\docs\\contract.pdf")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            const node::NodeContext& node{EnsureAnyNodeContext(request.context)};
+            ChainstateManager& chainman{EnsureChainman(node)};
+            const std::string arg{request.params[0].get_str()};
+            std::vector<unsigned char> fp;
+            if (arg.size() == 64 && IsHex(arg) && !fs::exists(fs::u8path(arg))) {
+                fp = ParseHex(arg);
+            } else {
+                fp = FileFingerprint(arg, request.params[1]);
+            }
+            const int from{request.params[2].isNull() ? 0 : std::max(0, request.params[2].getInt<int>())};
+            std::vector<const CBlockIndex*> blocks;
+            {
+                LOCK(cs_main);
+                const CChain& chain{chainman.ActiveChain()};
+                for (int h = from; h <= chain.Height(); ++h) blocks.push_back(chain[h]);
+            }
+            UniValue stamps(UniValue::VARR);
+            for (const CBlockIndex* bi : blocks) {
+                CBlock block;
+                if (!chainman.m_blockman.ReadBlock(block, *bi)) continue; // pruned
+                for (const CTransactionRef& tx : block.vtx) {
+                    for (const CTxOut& o : tx->vout) {
+                        const CScript& spk{o.scriptPubKey};
+                        if (spk.size() < 33 || spk[0] != OP_RETURN) continue;
+                        CScript::const_iterator pc{spk.begin() + 1};
+                        opcodetype op;
+                        std::vector<unsigned char> push, all;
+                        while (spk.GetOp(pc, op, push)) all.insert(all.end(), push.begin(), push.end());
+                        if (all != fp) continue;
+                        UniValue e(UniValue::VOBJ);
+                        e.pushKV("txid", tx->GetHash().GetHex());
+                        e.pushKV("height", bi->nHeight);
+                        e.pushKV("blocktime", bi->GetBlockTime());
+                        e.pushKV("time", FormatISO8601DateTime(bi->GetBlockTime()));
+                        stamps.push_back(std::move(e));
+                        break;
+                    }
+                }
+            }
+            UniValue r(UniValue::VOBJ);
+            r.pushKV("fingerprint", HexStr(fp));
+            r.pushKV("found", !stamps.empty());
+            std::string msg;
+            if (stamps.empty()) {
+                msg = request.params[1].isNull() || request.params[1].get_str().empty()
+                    ? "NOT FOUND: this fingerprint is not in the chain (for a private stamp, give the .qdcsalt file too)"
+                    : "NOT FOUND: this salted fingerprint is not in the chain";
+            } else {
+                msg = strprintf("FOUND: this file existed at block %d (%s UTC), transaction %s",
+                                stamps[0]["height"].getInt<int>(), stamps[0]["time"].get_str(), stamps[0]["txid"].get_str());
+                if (stamps.size() > 1) msg += strprintf(" (stamped %u times; the first counts)", stamps.size());
+            }
+            r.pushKV("stamps", std::move(stamps));
+            r.pushKV("message", msg);
+            return r;
+        },
+    };
+}
+
+static RPCMethod paymentrequest()
+{
+    return RPCMethod{
+        "paymentrequest",
+        "Make a payment request link (quidcoin:...) to send or show as a QR code. "
+        "The wallet window does the same in Receive (with the QR code).\n",
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "your address (qd1z or qd1r)"},
+            {"amount", RPCArg::Type::AMOUNT, RPCArg::Default{0}, "amount in QDC (0 = payer chooses)"},
+            {"label", RPCArg::Type::STR, RPCArg::Default{""}, "your name or shop name"},
+            {"message", RPCArg::Type::STR, RPCArg::Default{""}, "what it is for"},
+        },
+        RPCResult{RPCResult::Type::STR, "", "the payment request link"},
+        RPCExamples{HelpExampleCli("paymentrequest", "qd1r... 2.5 \"Ravi Tea Stall\" \"2 cups\"")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue {
+            const std::string addr{request.params[0].get_str()};
+            const CScript script{GetScriptForDestination(DecodeDestination(addr))};
+            if (!IsPQOutputScript(script) && !IsMLDSAOutputScript(script)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Give a Quidcoin address (qd1z or qd1r)");
+            std::string uri{"quidcoin:" + addr};
+            std::vector<std::string> q;
+            if (!request.params[1].isNull()) {
+                const CAmount a{AmountFromValue(request.params[1], /*decimals=*/8)};
+                if (a > 0) q.push_back("amount=" + FormatMoney(a));
+            }
+            if (!request.params[2].isNull() && !request.params[2].get_str().empty()) q.push_back("label=" + UriEncode(request.params[2].get_str()));
+            if (!request.params[3].isNull() && !request.params[3].get_str().empty()) q.push_back("message=" + UriEncode(request.params[3].get_str()));
+            for (size_t i = 0; i < q.size(); ++i) uri += (i ? "&" : "?") + q[i];
+            return uri;
+        },
+    };
+}
+
 void RegisterPQRPCCommands(CRPCTable& t)
 {
     static const CRPCCommand commands[]{
@@ -625,6 +944,10 @@ void RegisterPQRPCCommands(CRPCTable& t)
         {"quidcoin", &switchchain},
         {"quidcoin", &checkstamp},
         {"quidcoin", &readdata},
+        {"quidcoin", &sharedvaultpay},
+        {"quidcoin", &sharedvaultsign},
+        {"quidcoin", &findstamp},
+        {"quidcoin", &paymentrequest},
     };
     for (const auto& c : commands) t.appendCommand(c.name, &c);
 }

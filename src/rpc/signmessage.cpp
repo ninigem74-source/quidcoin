@@ -8,6 +8,9 @@
 
 #include <key.h>
 #include <key_io.h>
+#include <script/pqsig.h>
+#include <script/sign.h>
+#include <util/strencodings.h>
 #include <rpc/protocol.h>
 #include <rpc/request.h>
 #include <rpc/server.h>
@@ -42,6 +45,19 @@ static RPCMethod verifymessage()
         },
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
         {
+            {
+                // Quidcoin Vault (qd1z) and Fast (qd1r) addresses.
+                const CTxDestination dest{DecodeDestination(std::string{self.Arg<std::string_view>("address")})};
+                if (!IsValidDestination(dest)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
+                const CScript script{GetScriptForDestination(dest)};
+                if (IsPQOutputScript(script) || IsMLDSAOutputScript(script)) {
+                    std::string sig_text{self.Arg<std::string_view>("signature")};
+                    std::erase_if(sig_text, [](char c) { return c == ' ' || c == '\n' || c == '\r' || c == '\t'; });
+                    const auto blob{DecodeBase64(sig_text)};
+                    if (!blob) throw JSONRPCError(RPC_TYPE_ERROR, "Malformed base64 encoding");
+                    return QuidMessageVerify(script, *blob, MessageHash(std::string{self.Arg<std::string_view>("message")}));
+                }
+            }
             switch (MessageVerify(std::string{self.Arg<std::string_view>("address")},
                                   std::string{self.Arg<std::string_view>("signature")},
                                   std::string{self.Arg<std::string_view>("message")})) {

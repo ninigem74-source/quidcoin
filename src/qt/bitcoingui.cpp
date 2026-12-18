@@ -45,6 +45,8 @@
 #include <validation.h>
 
 #include <QAction>
+#include <QPointer>
+#include <QVariant>
 #include <QActionGroup>
 #include <QApplication>
 #include <QComboBox>
@@ -90,6 +92,32 @@ const std::string BitcoinGUI::DEFAULT_UIPLATFORM =
         "other"
 #endif
         ;
+
+
+namespace {
+//! Quidcoin tools as a normal, separate window (own taskbar button, can be minimised, does not
+//! stay on top of the main window). One window per wallet; opening it again brings it to the front.
+void OpenQuidTools(WalletModel* model, int tab)
+{
+    static QPointer<QuidToolsDialog> s_tools;
+    if (s_tools && s_tools->property("quid_model").value<void*>() != static_cast<void*>(model)) s_tools->close();
+    if (!s_tools) {
+        s_tools = new QuidToolsDialog(model, nullptr, tab < 0 ? 0 : tab);
+        s_tools->setProperty("quid_model", QVariant::fromValue(static_cast<void*>(model)));
+        s_tools->setAttribute(Qt::WA_DeleteOnClose);
+        s_tools->setWindowFlags(Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint);
+        s_tools->setModal(false);
+        QPointer<QuidToolsDialog> w{s_tools};
+        QObject::connect(model, &QObject::destroyed, [w] { if (w) w->close(); });
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [w] { if (w) w->close(); });
+    } else if (tab >= 0) {
+        s_tools->ShowTab(tab);
+    }
+    if (s_tools->isMinimized()) s_tools->showNormal(); else s_tools->show();
+    s_tools->raise();
+    s_tools->activateWindow();
+}
+} // namespace
 
 BitcoinGUI::BitcoinGUI(interfaces::Node& node, const PlatformStyle *_platformStyle, const NetworkStyle *networkStyle, QWidget *parent) :
     QMainWindow(parent),
@@ -406,7 +434,12 @@ void BitcoinGUI::createActions()
         connect(backupWalletAction, &QAction::triggered, walletFrame, &WalletFrame::backupWallet);
         connect(changePassphraseAction, &QAction::triggered, walletFrame, &WalletFrame::changePassphrase);
         connect(signMessageAction, &QAction::triggered, [this]{ showNormalIfMinimized(); });
-        connect(signMessageAction, &QAction::triggered, [this]{ gotoSignMessageTab(); });
+        connect(signMessageAction, &QAction::triggered, [this]{
+            // Quidcoin: post-quantum message signatures live in Quidcoin tools.
+            WalletModel* model = walletFrame->currentWalletModel();
+            if (!model) return;
+            OpenQuidTools(model, QuidToolsDialog::TAB_SIGN);
+        });
         connect(m_explorer_action, &QAction::triggered, [this]{
             if (!m_explorer) {
                 m_explorer = new QuidExplorerDialog(m_node, clientModel, this);
@@ -418,9 +451,7 @@ void BitcoinGUI::createActions()
         connect(m_quid_tools_action, &QAction::triggered, [this]{
             WalletModel* model = walletFrame->currentWalletModel();
             if (!model) return;
-            auto* dlg = new QuidToolsDialog(model, this);
-            dlg->setAttribute(Qt::WA_DeleteOnClose);
-            dlg->show();
+            OpenQuidTools(model, -1);
         });
         connect(m_quid_network_action, &QAction::triggered, [this]{
             WalletModel* model = walletFrame->currentWalletModel();
@@ -431,7 +462,11 @@ void BitcoinGUI::createActions()
         connect(m_load_psbt_action, &QAction::triggered, [this]{ gotoLoadPSBT(); });
         connect(m_load_psbt_clipboard_action, &QAction::triggered, [this]{ gotoLoadPSBT(true); });
         connect(verifyMessageAction, &QAction::triggered, [this]{ showNormalIfMinimized(); });
-        connect(verifyMessageAction, &QAction::triggered, [this]{ gotoVerifyMessageTab(); });
+        connect(verifyMessageAction, &QAction::triggered, [this]{
+            WalletModel* model = walletFrame->currentWalletModel();
+            if (!model) return;
+            OpenQuidTools(model, QuidToolsDialog::TAB_SIGN);
+        });
         connect(usedSendingAddressesAction, &QAction::triggered, walletFrame, &WalletFrame::usedSendingAddresses);
         connect(usedReceivingAddressesAction, &QAction::triggered, walletFrame, &WalletFrame::usedReceivingAddresses);
         connect(openAction, &QAction::triggered, this, &BitcoinGUI::openClicked);

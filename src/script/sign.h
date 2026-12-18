@@ -145,4 +145,10 @@ void QuidShareSignatures(CMutableTransaction& mtx, const std::vector<CScript>& s
 
 bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* provider, const std::map<COutPoint, Coin>& coins, const SignOptions& options, std::map<int, bilingual_str>& input_errors);
 
+/** Quidcoin message signatures for Vault (qd1z, SLH-DSA) and Fast (qd1r, ML-DSA) addresses.
+ *  The signature blob is pubkey || signature over the given message hash. */
+bool QuidMessageSign(const SigningProvider& provider, const CScript& script, const uint256& hash, std::vector<unsigned char>& blob);
+/** True if the blob holds a valid signature of hash by the key behind this Vault/Fast output script. */
+bool QuidMessageVerify(const CScript& script, std::span<const unsigned char> blob, const uint256& hash);
+
 #endif // BITCOIN_SCRIPT_SIGN_H
