@@ -6,6 +6,7 @@ A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software,
 
 Whitepaper: [WHITEPAPER.md](WHITEPAPER.md)
 Using Quidcoin from programs and AI (payments, file fingerprints, signed messages): [PROGRAMS-AND-AI.md](PROGRAMS-AND-AI.md)
+Wanted, built and run by the community (web wallet with all real uses, browser mining, QDC requests): [COMMUNITY-TOOLS.md](COMMUNITY-TOOLS.md)
 
 * 5-minute blocks; total supply just under 111,000,000 QDC; reward 21.14285714 QDC after a 1,000-block slow start, × 2/3 every 1,750,000 blocks.
 * Mining: RandomX (CPU), and from block 3000 also SHA-256d (e.g. Bitaxe). Each has its own difficulty, adjusted every block.
