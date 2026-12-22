@@ -1,6 +1,6 @@
 # Quidcoin (QDC)
 
-**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). Node 0.4 for Windows, Linux and ARM64 (phone) is in release-files. [Wallet 0.5 Setup](release-files/Quidcoin-Wallet-Setup.exe) (new real-life tools, [see below](#new-in-wallet-05-real-life-uses)): close the old wallet first, then install over it.
+**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). **NEW: node 0.5 for Windows, Linux and ARM64 (phone)** is in release-files (it includes the block 5555 update). [Wallet 0.5 Setup](release-files/Quidcoin-Wallet-Setup.exe) (new real-life tools, [see below](#new-in-wallet-05-real-life-uses)): close the old wallet first, then install over it.
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
@@ -28,7 +28,7 @@ No fork: the chain rules do not change. Install `release-files/Quidcoin-Wallet-S
 * **Check a certificate or document (Certificate check).** Someone shows you a diploma, contract, invoice or photo and says it was stamped. Choose the file: the wallet searches the whole chain for its fingerprint and shows when it was first stamped. No transaction id needed, the file never leaves your computer, and if one letter was changed it is NOT FOUND. Works for private (salted) stamps with their `.qdcsalt` file. Command: `findstamp`.
 * **Ask for an exact amount (Payment request QR).** A shop or a friend enters the amount and a note and shows a QR code (Receive tab); the payer scans it and everything is filled in. Command: `paymentrequest` makes the `quidcoin:` link.
 
-The new commands are in Wallet 0.5 and in the Windows node zip (`Quidcoin-windows-x64.zip`); the Linux and ARM64 node files are still 0.4 (they work, without these commands). Built with AI assistance. No guarantees.
+The new commands are in Wallet 0.5 and in node 0.5 for Windows, Linux and ARM64 (phone) (`Quidcoin-windows-x64.zip`, `Quidcoin-linux-x86_64.tar.gz`, `Quidcoin-linux-aarch64.tar.gz`). Built with AI assistance. No guarantees.
 
 ## Wallet tools (real-life uses)
 
