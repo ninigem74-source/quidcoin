@@ -1,6 +1,6 @@
 # How to run Quidcoin yourself
 
-*This is text 6 of 8 in the Quidcoin chain. If you read it there: links that don't start with https are files in https://github.com/ninigem74-source/quidcoin.*
+*This is the longer guide, with links. The short one is text 6 of 8 in the Quidcoin chain. It has no links, so it still works if every website is gone. All the texts are in [chain-texts](chain-texts).*
 
 Quidcoin has no company and no admin key. The chain runs as long as some people run nodes and some people mine. They are all helpers, and no helper has special power over the rules. This page lists what everyone needs to know to do the same jobs. You don't need permission for any of it.
 
@@ -68,12 +68,12 @@ Don't turn on pruning on a seed. New nodes need the old blocks from someone. You
 Mining is solo, and the miner is part of the node.
 
 - **CPU (RandomX):** start the node with `-mine=YOUR_ADDRESS -minethreads=2`
-- **Bitaxe and other SHA-256 miners:** see the [SHA-256 mining guide](release-files/Quidcoin-SHA256-Mining-Guide.txt)
+- **SHA-256 machines:** see the [SHA-256 mining guide](release-files/Quidcoin-SHA256-Mining-Guide.txt)
 - **Windows wallet:** see [How to mine](README.md#how-to-mine)
 
 At most 3 SHA-256 blocks can come in a row, so the chain needs CPU miners too. If one kind of miner leaves, its difficulty halves after 2 hours without a block of that kind, and again every 2 hours. If CPU miners are gone for 2 hours, SHA-256 blocks may continue alone.
 
-A small chain is easier to attack than a big one. Someone with more mining power than everyone else can reverse recent blocks. Wait for 6 confirmations on small payments and 60 on large ones.
+A small chain is easier to attack than a big one. Someone with more mining power than everyone else can reverse recent blocks. How long to wait is your choice: an unconfirmed payment can be taken back, 6 confirmations are safer for small payments, and 60 for large ones.
 
 ## 4. Run an explorer
 
@@ -124,7 +124,7 @@ Linux:
 
 ORIGINAL means that nobody has changed the file. DIFFERENT means that it is another version or a changed file. An honest new version, from the same helper or from someone else, also shows DIFFERENT.
 
-**Get a text back from the chain.** This guide, the whitepaper, the manuals, the licence and the file list are stored in the chain in full, so they survive even if every website is gone. Text 8 gives a transaction id for each. To save one as a file:
+**Get a text back from the chain.** The eight texts, including the whitepaper, are stored in the chain in full, so they survive even if every website is gone. Text 8 gives the transaction ids. To save one as a file:
 
     quidcoin-cli readdata TXID | python3 -c "import json,sys; sys.stdout.buffer.write(bytes.fromhex(json.load(sys.stdin)[0]['hex']))" > FILE
 
@@ -154,13 +154,13 @@ The programs are in `build/bin`. For Windows files, see [doc/build-windows.md](d
 5. Record the date: `quidcoin-cli stampfile /full/path/SHA256SUMS.txt`
 6. Say what changed and why. Use your own name for the release, so that nobody mistakes it for the original.
 
-**Never share** a wallet file, a private key, a password or an access token with anyone who offers to help. No helper needs them.
+Nobody who helps you ever needs your wallet file, private key, password or access token. Whoever has them can take your coins.
 
 ## 7. If the rules ever need to change
 
 Most updates don't touch the rules, and each person can install them whenever they like. A **hard fork** changes the rules. Every node, wallet, miner and explorer must then update before a chosen block, or it stops following the new chain.
 
-Quidcoin did this at blocks 1400, 3000 and 5555. All three came quickly because the chain was very young. A future one should be slower:
+Quidcoin did this at blocks 1400, 3000 and 5555. All three came quickly because the chain was very young. Each person chooses which program to run. A slower way is safer:
 
 1. **Publish the idea first**, with the reason, the exact rule and the risks. Leave time for people to disagree.
 2. **Write the code.** Fork heights are in `src/kernel/chainparams.cpp`. Search the code for `nQuid4444Height` to see how the block 5555 change was done (it was first planned for block 4444, and the old name stayed).
@@ -171,7 +171,7 @@ Quidcoin did this at blocks 1400, 3000 and 5555. All three came quickly because 
 
 Nobody can force a fork. If only some people update, the chain splits in two and both sides carry on. Nodes don't cross over to a chain that split more than 100 blocks ago. `quidcoin-cli getchainsplit` shows whether your node sees another chain with more work.
 
-The [whitepaper](WHITEPAPER.md) lists what should stay fixed: the 111,000,000 supply cap, the reward schedule, no premine and no special rewards. If you want different ones, please start a separate coin with its own name, network magic, port, address prefix and first block.
+The [whitepaper](WHITEPAPER.md) lists what should stay fixed: the 111,000,000 supply cap, the reward schedule, no premine and no special rewards. Anyone may choose different ones, but that makes a different coin. Its own name, network magic, port, address prefix and first block keep people from mixing the two up.
 
 **Block size.** The limit is 2 MB. A limit that grows and shrinks with use has been [discussed](https://bitcointalk.org/index.php?topic=5603325.0), but it isn't in the code.
 

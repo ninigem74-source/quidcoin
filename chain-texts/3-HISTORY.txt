@@ -1,0 +1,21 @@
+QUIDCOIN, TEXT 3 OF 8: HISTORY
+
+All times are UTC. Every block named here can be looked up in the chain, so you can check it.
+
+4 December 2026. The first block, number 0, is dated this day. It created no coins. Its message reads: "Quid pro quo: something for something, on mutual ground."
+
+5 December 2026. Block 1 was mined at 08:01. The software became public about 50 minutes later. By then the founder's own computer had mined about 77 blocks, worth about 63 QDC in total. Rewards started very small and grew with each block until block 1,000, so that the first miners could not take a large share.
+
+9 December 2026. As far as we know, block 1,243 was the first one found by someone other than the founder. The same evening, at block 1,400, the rules changed for the first time. Why: if most miners leave a small chain, the puzzle can stay too hard and the chain can stand still. Since then the puzzle gets easier when no block comes for 2 hours.
+
+15 December 2026. At block 3,000 a second kind of mining, SHA-256, joined the first one, RandomX. Smaller "Fast" addresses for daily payments and a rule for storing text came with it. Why: so that owners of small SHA-256 machines can mine too, and so that payments take less space. An outside miner found block 3,000 itself.
+
+20 December 2026. The operator of another mining project ran a public node, tested a small SHA-256 machine on it, and found block 4,326.
+
+25 December 2026. Block 5,555, at 07:21, brought the third change. Storing a short text became about 100 times cheaper, spending many coins from one address became smaller, and at most 3 SHA-256 blocks may now come in a row. Why: to make the chain useful for small everyday records, and to keep a place for ordinary processors.
+
+All three changes came within three weeks, because the chain was very young. Each one needed everyone to update. Later changes should be rare, slow and discussed in public first.
+
+Quidcoin is built on Bitcoin Core, and it uses RandomX, which was made for Monero. It could not exist without the people who wrote that code and gave it away.
+
+The rest of the history is not written yet. Whoever runs Quidcoin next will write it.

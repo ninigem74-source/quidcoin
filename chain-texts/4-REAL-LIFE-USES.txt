@@ -1,0 +1,43 @@
+QUIDCOIN, TEXT 4 OF 8: REAL-LIFE USES
+
+These uses work today. For most of them, open File > Quidcoin tools in Quidcoin Wallet 0.5 (Windows). The same jobs work from the command line; text 6 says where to find the commands.
+
+1. Prove that a file existed.
+What for: a photo, a song, a contract, a design, a diploma.
+How: "Timestamp a file", choose the file, write its fingerprint into the chain. The file stays with you. Later, anyone who has the same file can check it. If one letter was changed, it no longer matches.
+Limit: this proves the date, not that the content is true or that you made it.
+
+2. Check a certificate.
+What for: someone shows you a file and says it was stamped.
+How: "Certificate check", choose the file. The wallet searches the chain and shows when it was first stamped, or says NOT FOUND.
+
+3. Keep words.
+What for: a family story, a promise, a letter to a child.
+How: "Text", write it, save it. Anyone can read it with the transaction id.
+Limit: it is public and can never be removed. Write nothing private, and nothing about other people without their consent.
+
+4. Prove that an address is yours.
+What for: showing a buyer, a shop or a forum who you are, without moving coins.
+How: "Sign / verify message".
+
+5. Pay, or ask for an exact amount.
+What for: a shop, a friend, a shared bill.
+How: in the Receive tab choose Fast for daily payments or Vault for savings, enter the amount and show the QR code.
+Limit: wait for confirmations. 6 blocks for small payments, 60 for large ones.
+
+6. Share control of coins.
+What for: a family, a club, business partners.
+How: "Shared vault (2 of 3)". Three people hold one key each, and any two can spend.
+Limit: if two keys are lost, the coins are lost.
+
+7. Trade with a stranger.
+How: "Escrow". The buyer pays into a 2-of-3 address held by the buyer, the seller and a judge that both sides accept. If the trade goes well, buyer and seller release the coins. If not, the judge decides with one of them.
+Limit: choose the judge with care. The judge and one side together can move the coins.
+
+8. Leave coins to someone.
+How: "Inheritance". The wallet signs a payment to your heir that the network accepts only from a date you choose, and saves it as a letter file.
+Limit: until it is sent, the coins stay yours. You can cancel it, and spending those coins makes the letter useless.
+
+Storing a fingerprint costs about 0.07 QDC at today's reward, and a text costs more the longer it is.
+
+You do not need permission for any of this. Follow the law where you live.

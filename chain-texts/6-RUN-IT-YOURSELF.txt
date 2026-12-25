@@ -1,0 +1,61 @@
+QUIDCOIN, TEXT 6 OF 8: RUN IT YOURSELF
+
+Quidcoin lives as long as some people run it. You do not need permission for any job below. Everyone who does one is a helper, and no helper has special power over the rules.
+
+This text has no links, because links stop working. For anything you still need, such as the program, its source code, an explorer or the address of a node, look in the Quidcoin topic on BitcoinTalk: "Quidcoin (QDC)", topic number 5602219. If it is not there, ask the community for help. Text 8 has the fingerprints of the files, so you can tell whether a copy someone gives you is the original.
+
+1. RUN A NODE
+A node keeps the whole chain and checks every rule by itself.
+Windows: install the Quidcoin Wallet. It is a full node and brings its own Tor.
+Linux: unpack the program, start Tor, then run: ./bin/quidcoind
+See the block number: quidcoin-cli getblockcount
+The settings file is called quidcoin.conf. For the Windows wallet it is in %APPDATA%\Quidcoin-Wallet, on Linux in ~/.quidcoin. Restart the node after you change it.
+Tor is the default and hides your home address on the internet. To use the normal internet, add the line: network=clearnet (or network=both).
+
+2. FIND OTHER NODES
+Two starting nodes are built into the program. When this was written they were run by one helper, and they can disappear. If your node finds no others, look for an address in the topic or ask anyone who runs a node, and add the line: addnode=ADDRESS:27333
+One working address is enough. Your node learns the others from it.
+
+3. BE A STARTING NODE FOR OTHERS
+Keep your node online. The Windows wallet gets its own Tor address by itself. On the normal internet, open port 27333.
+Find your address: quidcoin-cli getnetworkinfo (look under localaddresses)
+Announce it on the chain: quidcoin-cli senddata "qdcnode:ADDRESS:27333"
+Repeat this about every 3 weeks, because nodes ignore announcements older than 30 days. An announced internet address stays public for good. Keep the old blocks: do not turn on pruning, because new nodes need them.
+
+4. MINE
+With a processor (this mining is called RandomX): start the node with -mine=YOUR_ADDRESS -minethreads=2
+In the Windows wallet, add these two lines to quidcoin.conf: mine=YOUR_ADDRESS and minethreads=2
+With a SHA-256 machine: add the line stratum=3333 to quidcoin.conf. In the machine, enter your computer's local address, port 3333, your Quidcoin address as the user, and x as the password. Allow this port only inside your home network, never on your router.
+New coins can be spent after 500 blocks, about 42 hours. The chain needs both kinds of miners.
+
+5. USE IT FROM THE COMMAND LINE
+New address: quidcoin-cli getnewaddress NAME (Vault), or getnewaddress NAME fast (Fast)
+Pay: quidcoin-cli sendtoaddress ADDRESS AMOUNT
+Stamp a file: quidcoin-cli stampfile FULL_PATH
+Find a stamp: quidcoin-cli findstamp FULL_PATH
+Save a text: quidcoin-cli senddata "TEXT"
+Read a text: quidcoin-cli readdata TRANSACTION_ID
+Sign and check: signmessage and verifymessage
+Every command: quidcoin-cli help. One command: quidcoin-cli help COMMAND
+Reading texts and finding stamps needs the line txindex=1 in quidcoin.conf. The Windows wallet has it already.
+
+6. KEEP COPIES
+The programs and the source code are too big for the chain, so please keep copies of them in more than one place, and tell others in the topic where to find them. The licence is MIT: you may copy, change and publish the code.
+
+7. BUILD IT FROM THE SOURCE CODE
+On Ubuntu 24.04 or similar, inside the source folder:
+sudo apt install build-essential cmake python3 libboost-dev libsqlite3-dev
+cmake -B build -DENABLE_IPC=OFF -DBUILD_TESTS=OFF
+cmake --build build -j4
+The programs are then in build/bin. Test changes on a private chain first: quidcoind -regtest
+
+8. REPORT AND FIX MISTAKES
+You can report any mistake, serious or small, in the Quidcoin topic on BitcoinTalk. Anyone who joins can fix it.
+If a mistake could let someone steal coins, make coins or stop nodes, how you share it is your choice. A safer way is to say first only that you found one, show the details in private to someone who can check them, and tell everyone when it is fixed, or after 30 days. If all the details are public at once, a thief can use them before anyone fixes the mistake.
+If you publish a new version, it helps others when you also publish its source code and fingerprints, say what changed, and use your own name for it.
+
+9. CHANGE THE RULES, ONLY IF PEOPLE WANT IT
+Nobody can force a change. Each person chooses which program to run. A safer way is to publish the idea and the reason first, test it on a private chain, choose a block at least 90 days ahead (about 26,000 blocks), and go on only if most people who run nodes and mine have updated. If only some of them update, the chain splits in two.
+The limit of 111,000,000 QDC, the reward schedule and "no special rewards" should never change. Whoever wants other numbers should start another coin with another name.
+
+Nobody who helps you ever needs your private key, your wallet file or your password.

@@ -1,0 +1,19 @@
+QUIDCOIN, TEXT 2 OF 8: THE CORE IDEA, AND WHY
+
+The idea in one line: something for something, on mutual ground.
+
+You spend work and electricity, and you may earn a coin. You give a coin, and someone gives you something they agree is worth it. Nobody is owed anything, and nobody is forced. Gold works in a similar way: it can be dug up, bought or sold, and no office decides who may own it.
+
+Four choices follow from this idea.
+
+1. Nobody owns it. There is no company and no admin key. A rule changes only for the people who choose to run a program with the new rule. Why: if one person can change the rules, everyone else has to trust that person.
+
+2. It can be mined at home. There are two kinds of mining, one suited to ordinary processors and one for SHA-256 machines, including small ones. Why: when only large factories can mine, only large factories decide which payments go in. Big miners can still join and win more blocks. Two kinds of mining make it harder for one of them to take over, but not impossible.
+
+3. Signatures made to resist quantum computers, from the start. Why: a coin that changes its signatures later must ask every owner to move their coins in time, and lost or forgotten coins stay open to theft. The price is size. These signatures are large, so fewer payments fit in a block.
+
+4. Simple rules and a fixed limit. There will never be more than 111,000,000 QDC. Why: people can check simple rules for themselves, and nobody can quietly make more coins.
+
+One more idea grew along the way. A chain that is hard to change is also a good memory. It can show that a file existed on a certain date, or keep a few words for people who are not born yet. So Quidcoin lets anyone store text, and charges a fee by size so that the chain stays small.
+
+These are aims, not promises. Text 5 says where they fall short.

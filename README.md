@@ -7,13 +7,14 @@
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
 Whitepaper: [WHITEPAPER.md](WHITEPAPER.md)
+The texts saved in the chain itself, letter for letter: [chain-texts](chain-texts)
 Run a node, a seed, an explorer or your own version: [RUN-QUIDCOIN.md](RUN-QUIDCOIN.md)
 Found a serious bug? Read [SECURITY.md](SECURITY.md) first
 Using Quidcoin from programs and AI (payments, file fingerprints, signed messages): [PROGRAMS-AND-AI.md](PROGRAMS-AND-AI.md)
 Wanted, built and run by the community (web wallet with all real uses, browser mining, QDC requests): [COMMUNITY-TOOLS.md](COMMUNITY-TOOLS.md)
 
 * 5-minute blocks; total supply just under 111,000,000 QDC; reward 21.14285714 QDC after a 1,000-block slow start, × 2/3 every 1,750,000 blocks.
-* Mining: RandomX (CPU), and from block 3000 also SHA-256d (e.g. Bitaxe). Each has its own difficulty, adjusted every block.
+* Mining: RandomX (CPU), and from block 3000 also SHA-256d (SHA-256 machines). Each has its own difficulty, adjusted every block.
 * Post-quantum signatures only: SLH-DSA (NIST FIPS 205, Vault addresses qd1z) and, from block 3000, ML-DSA-65 (FIPS 204, Fast addresses qd1r).
 * No premine, no admin keys. From 0.4 the node uses Tor by default and knows two seed nodes (see [SEEDS.md](SEEDS.md)); clearnet is your choice (`network=clearnet`).
 * Genesis block: d350adfc44d3cc5fb0279f41a798d7d1cf88165c440d15c3ae734a3f90bc75b7
@@ -93,8 +94,8 @@ Block 3000 has passed. A node older than 0.3 stopped following the chain there. 
 
 From block 3000:
 
-* **Two kinds of blocks.** RandomX blocks (CPU) and SHA-256d blocks (SHA-256 miners such as a Bitaxe). The kind is marked by version bit 0x100. Each kind has its own LWMA-60 difficulty aiming at one block per 10 minutes, so about one block per 5 minutes overall. Whoever finds a valid block first gets it, same reward. The 2-hour emergency rule works per kind. Chain work counts the geometric mean of both kinds, so neither kind alone can easily rewrite the chain. Honest limit: very large SHA-256 farms can still mine SHA-256d blocks.
-* **Fast addresses (qd1r, ML-DSA-65)** beside Vault addresses (qd1z, SLH-DSA). Fast payments are about 6 times smaller. Safety switch: canary C4 is locked with an ML-DSA key; if it is ever spent, every node sees ML-DSA as broken, and from then on Fast coins can only move to Vault addresses. This is an alarm and a stop, not a full rescue: keep savings in Vault.
+* **Two kinds of blocks.** RandomX blocks (CPU) and SHA-256d blocks (SHA-256 machines). The kind is marked by version bit 0x100. Each kind has its own LWMA-60 difficulty aiming at one block per 10 minutes, so about one block per 5 minutes overall. Whoever finds a valid block first gets it, same reward. The 2-hour emergency rule works per kind. Chain work counts the geometric mean of both kinds, so neither kind alone can easily rewrite the chain. Honest limit: very large SHA-256 farms can still mine SHA-256d blocks.
+* **Fast addresses (qd1r, ML-DSA-65)** beside Vault addresses (qd1z, SLH-DSA). Fast payments are about 6 times smaller. Safety switch: canary C4 is locked with an ML-DSA key; if it is ever spent, every node sees ML-DSA as broken, and from then on Fast coins can only move to Vault addresses. This is an alarm and a stop, not a full rescue, so savings are safer in Vault.
 * **Text in the chain** (OP_RETURN data, saved exactly as written): fee is 1/3 of the block reward for each 10,000 bytes (rounded up), paid to the miner of the NEXT block, so miners cannot add their own text for free. Max 1,000,000 bytes per transaction and per block. Block size limit is 2,000,000 bytes.
 * **Built-in Stratum server** for SHA-256 miners: `-stratum=3333`. The miner's user name is its payout address.
 

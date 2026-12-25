@@ -1,0 +1,25 @@
+QUIDCOIN, TEXT 5 OF 8: LIMITS AND RISKS
+
+Read this before you trust Quidcoin with anything important.
+
+1. The chain is small. Someone with more mining power than everyone else together can undo recent blocks, for example to take back a payment. Wait for 6 confirmations on small payments and 60 on large ones. Nodes refuse to undo more than 100 blocks, but a new node cannot always tell which chain came first.
+
+2. Big miners can come. SHA-256 blocks can be mined by the same machines that mine Bitcoin. Rules limit what they can do, but they do not make an attack impossible.
+
+3. The code may have mistakes. It was built with AI assistance and has not been audited by outside experts. The main risk is a mistake in the changes made for Quidcoin.
+
+4. "Quantum-resistant" is not a guarantee. Vault addresses rest on hash functions, which have been studied for a long time. Fast addresses rest on newer mathematics. If that breaks, a test coin called a canary can set off an alarm, and Fast coins can then only move to Vault addresses. But the alarm works only if the canary holds coins and the thief takes them, and a thief could be faster than you. Keep savings in Vault.
+
+5. It is slow. Because the signatures are large, a block holds about 60 Vault payments or 350 Fast ones.
+
+6. Lost keys cannot be recovered, and stolen coins cannot be returned. Make a backup, and never give your key or password to anyone.
+
+7. Text on the chain is public and permanent. That is its use and also its danger. The chain does not check whether a text is true, and anyone can write anything. Payments are public too: anyone can see which address paid which.
+
+8. It still depends on a few people. When this was written, one helper held the GitHub account, the BitcoinTalk topic, the first explorer and the two seed nodes built into the program. If nobody mines, the chain stops. If nobody keeps the old blocks, these texts are gone.
+
+9. QDC may be worth nothing. There is no promise of value, no one who buys it back, and no one who runs a market for it.
+
+10. Laws differ. Some countries limit or tax coins like this. Following them is up to you.
+
+If you find a serious mistake, please report it carefully. The security page explains how.

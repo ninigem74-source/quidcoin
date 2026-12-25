@@ -1,0 +1,19 @@
+QUIDCOIN, TEXT 1 OF 8: WHAT IS QUIDCOIN?
+
+Quidcoin (QDC) is digital money that people run themselves. There is no company and no owner.
+
+Everyone who takes part keeps the same list of payments. The list is called the chain. About every 5 minutes a new page, called a block, is added to it. Once many blocks are on top of a page, changing that page becomes very hard, and everyone would notice.
+
+Where do coins come from? From mining. Computers race to solve a puzzle, and the one that solves it adds the next block and gets new coins. An ordinary home computer can take part. So can a small Bitcoin mining device. There will never be more than 111,000,000 QDC.
+
+Who holds your coins? You do. A secret key on your own computer controls them. Nobody can freeze them or take them back, and nobody can recover them if you lose the key.
+
+What is different here? Many coins use signatures that a strong quantum computer could break one day. Quidcoin has used signatures made to resist quantum computers since its first payment.
+
+What can you do with it? Send and receive coins, prove that a file existed on a certain date, sign a message, prepare a payment that works only from a date you choose, or keep a text for as long as the chain lives. This text is kept that way.
+
+What is it not? It is not a promise of profit. It is young, small and experimental, it was built with AI assistance, and it has not been audited.
+
+The name comes from the Latin "quid pro quo": something for something.
+
+The other texts: 2 the core idea, 3 history, 4 real-life uses, 5 limits and risks, 6 run it yourself, 7 whitepaper, 8 verify it yourself.
