@@ -11,7 +11,7 @@ nodes that do not update keep working. Your wallet and coins stay.
   4. Certificate check         - find when a file was stamped
   5. Payment request (QR)      - ask for an exact amount
 
-Install: run Quidcoin-Wallet-0.5-Setup.exe over the old wallet.
+Install: run Quidcoin-Wallet-Setup.exe over the old wallet.
 In the wallet, all tools are in the menu File > Quidcoin tools...
 (File > Sign message / Verify message open tool 1 directly.)
 
@@ -156,7 +156,7 @@ In the wallet:
 The payer: Send tab, paste the link (or open it), check, Send.
 
 PowerShell (gives the link; any QR app can turn it into a QR code):
-  q paymentrequest qd1rYOUR_ADDRESS 2.5 "Ravi Tea Stall" "2 cups"
+  q paymentrequest qd1rYOUR_ADDRESS 2.5 "My Tea Shop" "2 cups"
 
 
 HELP FOR ANY COMMAND

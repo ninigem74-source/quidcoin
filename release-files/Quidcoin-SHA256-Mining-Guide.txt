@@ -1,26 +1,25 @@
 QUIDCOIN SHA-256 MINING GUIDE (Bitaxe and other SHA-256 miners)
 ================================================================
-Under development. Built with AI assistance. Experimental. No guarantees.
+Built with AI assistance. Experimental. No guarantees.
 
-WHEN: SHA-256 blocks start at block 3000 (the 0.3 update). Before block
-3000 your node gives the miner no work. The node log says:
-  "Stratum: SHA-256d mining starts at block 3000; waiting"
-Point your miner here only when the chain is near block 3000.
+SHA-256 mining has been live since block 3000.
 
 HOW IT WORKS
 - Solo mining only. No pool. Your own node gives work to your miner.
 - RandomX blocks (CPU) and SHA-256 blocks each aim for one block per
   10 minutes, each with its own difficulty. Same reward for both.
-- The first SHA-256 difficulty is about what 1 TH/s finds in 10 minutes.
-  It then adjusts every SHA-256 block to the total SHA-256 power.
+- The SHA-256 difficulty adjusts at every SHA-256 block to the total
+  SHA-256 power. If no SHA-256 block comes for 2 hours, it halves.
+- At most 3 SHA-256 blocks can come in a row. Then the miner waits for a
+  RandomX block, or for 2 hours without one.
 - Each block you find pays the address you type as the miner's user name.
   New coins can be spent after 500 blocks (about 42 hours).
 - Honest limit: anyone with SHA-256 machines can mine, including big
   Bitcoin farms. If they join, a small miner finds fewer blocks.
 
 YOU NEED
-- Quidcoin 0.3 (node or Windows wallet), fully synced.
-- A Quidcoin address (qd1z..., or qd1r... from block 3000).
+- Quidcoin 0.5 (node or Windows wallet), fully synced.
+- A Quidcoin address (qd1z... or qd1r...).
 - The miner and the PC on the same home network.
 
 1. TURN ON THE MINING SERVER IN YOUR NODE
