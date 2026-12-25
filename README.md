@@ -2,11 +2,13 @@
 
 <a href="logo"><img src="logo/quidcoin-symbol.png" alt="Quidcoin symbol" width="120"></a>
 
-**UPDATE BEFORE BLOCK 5555:** every node and miner must run version 0.4 before block 5555. [What changes and why](#update-before-block-5555-hard-fork) · [Guide](release-files/Quidcoin-Update-5555-Manual.txt). **NEW: node 0.5 for Windows, Linux and ARM64 (phone)** is in release-files (it includes the block 5555 update). [Wallet 0.5 Setup](release-files/Quidcoin-Wallet-Setup.exe) (new real-life tools, [see below](#new-in-wallet-05-real-life-uses)): close the old wallet first, then install over it.
+**Block 5555 has passed (25 December 2026).** Its new rules are live, and only version 0.4 or later follows the chain. If your node or wallet is older or stuck, install [Wallet 0.5](release-files/Quidcoin-Wallet-Setup.exe) or node 0.5 from [release-files](release-files). Your coins and keys stay. If a node is still stuck after that, start it once with `-reindex`. [What changed and why](#block-5555-update-hard-fork)
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
 Whitepaper: [WHITEPAPER.md](WHITEPAPER.md)
+Run a node, a seed, an explorer or your own version: [RUN-QUIDCOIN.md](RUN-QUIDCOIN.md)
+Found a serious bug? Read [SECURITY.md](SECURITY.md) first
 Using Quidcoin from programs and AI (payments, file fingerprints, signed messages): [PROGRAMS-AND-AI.md](PROGRAMS-AND-AI.md)
 Wanted, built and run by the community (web wallet with all real uses, browser mining, QDC requests): [COMMUNITY-TOOLS.md](COMMUNITY-TOOLS.md)
 
@@ -39,7 +41,7 @@ In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for 
 | Tool | Use it for | How |
 |---|---|---|
 | **Fast or Vault address** | Fast (qd1r) for daily payments, about 6x smaller; Vault (qd1z) for savings, strongest quantum safety | Receive tab > choose Fast or Vault > Create new receiving address (Fast works from block 3000) |
-| **Time-locked payment** | Savings you can't touch early, inheritance, a payment that only works after a date | Enter address, amount, "Not before" date > Make and save the payment. After the date, anyone with the file presses "Send a saved payment now" |
+| **Time-locked payment** | Inheritance, a gift for later, a payment that only works after a date | Enter address, amount, "Not before" date > Make and save the payment. After the date, anyone with the file presses "Send a saved payment now" |
 | **Timestamp a file** | Proof that a document, photo or contract existed on a date, without publishing it | Choose the file > Write its fingerprint into the chain. Later: same file + transaction id > Check, shows MATCH and the date |
 | **Shared vault (2 of 3)** | Family or shop money that needs 2 of 3 people to spend | Each person makes a vault key; paste the 3 public keys > vault address. To spend: person 1 signs, person 2 adds a signature and sends |
 | **Text** | A public message or record kept in the chain forever, exactly as written | Write the text > Save this text in the chain. Read: paste a transaction id > Read |
@@ -50,15 +52,15 @@ In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for 
 | **Certificate check** (0.5) | Check when a file was first stamped, without a transaction id | Choose the file (and .qdcsalt for private stamps) > Search the chain |
 | **Mining addresses** | Mine each block to a new address of this wallet | Choose how many > Make and save the list > start the node with `-mineaddressfile=<list>` |
 
-Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (until block 5555 rounded up to 10 KB, about 7 QDC for a timestamp; from 5555 counted per 100 bytes, about 0.07 QDC) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
+Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (counted per 100 bytes, so about 0.07 QDC for a timestamp) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
 
-## Update before block 5555 (hard fork)
+## Block 5555 update (hard fork)
 
-Who must update: **everyone who runs a node, a wallet or a miner** (RandomX or SHA-256 / Bitaxe). An old node stops following the chain at block 5555. Your coins, keys, addresses, supply and reward schedule do not change. How to update, step by step (wallet, PowerShell node, Linux, phone): `release-files/Quidcoin-Update-5555-Manual.txt`.
+Everyone who runs a node, a wallet or a miner (RandomX or SHA-256 / Bitaxe) needs version 0.4 or later. An older node can stop following the chain from there. Coins, keys, addresses, supply and reward schedule did not change. How to update, step by step (wallet, PowerShell node, Linux, phone): `release-files/Quidcoin-Update-5555-Manual.txt`.
 
 **Old clearnet nodes:** 0.4 uses Tor by default. If you run a node without Tor and want to keep it that way, add `network=clearnet` to quidcoin.conf before you start 0.4. Nodes that already set `proxy=`, `onlynet=` or `bind=` keep their own settings.
 
-What changes at block 5555, and why:
+What changed at block 5555, and why:
 
 | Change | Why (facts) |
 |---|---|
@@ -85,9 +87,9 @@ Node changes in 0.4 (no fork, each node decides for itself):
 
 Not changed: supply, reward, block time, signatures, addresses. Lite Vault (smaller SLH-DSA-128s) is not in this update.
 
-## Update before block 3000 (hard fork)
+## Block 3000 update (hard fork)
 
-Every node and wallet must run the new version (0.3) before block 3000. An old node stops following the chain at block 3000. Supply, reward schedule, existing coins and addresses do not change. Step-by-step guide for every new feature: `release-files/Quidcoin-Update-3000-Manual.txt`.
+Block 3000 has passed. A node older than 0.3 stopped following the chain there. Supply, reward schedule, existing coins and addresses did not change. Step-by-step guide for every new feature: `release-files/Quidcoin-Update-3000-Manual.txt`.
 
 From block 3000:
 
@@ -98,11 +100,11 @@ From block 3000:
 
 New in the wallet (0.3): Fast or Vault when making an address; File > Quidcoin tools... with Import key file (moves coins from old key CSV files), Mining addresses list, Time-locked payment, Timestamp a file, Shared vault (2 of 3), and Text.
 
-## Update before block 1400 (hard fork)
+## Block 1400 update (hard fork)
 
 From block 1400, a new difficulty rule applies: if a block comes 2 hours or more after the previous block, it needs half the difficulty, a quarter after 4 hours, and so on (never below the minimum). This keeps the chain moving if a big miner leaves. In the difficulty average such a block counts as at most 4 times easier, so one late block does not upset the next 60. A block time may be at most 15 minutes ahead of real time, so the 2-hour gap cannot be faked.
 
-Every node must run the new version before block 1400: stop your node, replace `quidcoind` and `quidcoin-cli` with the new ones (the wallet zip is updated too), start it again. Your data and keys stay. An old node keeps working until a 2-hour gap happens; then it stops following the chain until you update it.
+Every version published since then includes this rule.
 
 ## Connect over Tor
 
@@ -135,7 +137,7 @@ New in 0.3.1: **Explorer** button in the top bar. It reads your own node (nothin
 
 New in 0.5: four more tools in File > Quidcoin tools (Sign / verify message, Escrow, Inheritance, Certificate check), and the tools open in their own window that you can move and minimise. See [New in Wallet 0.5](#new-in-wallet-05-real-life-uses).
 
-New in 0.4: **File > Network and sharing**: choose Tor (default, private), Clearnet (faster, shows your IP) or Both; share your node link and QR code; announce your node on the chain; add a friend's node. A chain-split warning with a Switch button. Cheaper Timestamp and Text from block 5555. Close the old wallet (File > Exit) before installing.
+New in 0.4: **File > Network and sharing**: choose Tor (default, private), Clearnet (faster, shows your IP) or Both; share your node link and QR code; announce your node on the chain; add a friend's node. A chain-split warning with a Switch button. Cheaper Timestamp and Text since block 5555. Close the old wallet (File > Exit) before installing.
 
 ![Quidcoin Wallet 0.4: Network and sharing](doc/wallet-screenshots/network-and-sharing.png)
 

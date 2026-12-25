@@ -1,8 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Bitcoin Core Security Policy
-    url: https://github.com/bitcoin/bitcoin/blob/master/SECURITY.md
-    about: View security policy
-  - name: Bitcoin Core Developers
-    url: https://bitcoincore.org
-    about: Bitcoin Core homepage
+  - name: Report a bug, serious or small
+    url: https://bitcointalk.org/index.php?topic=5602219.0
+    about: Bugs are reported and fixed in the Quidcoin topic on BitcoinTalk, not here
+  - name: Serious bug? Read this first
+    url: https://github.com/ninigem74-source/quidcoin/blob/main/SECURITY.md
+    about: How to report it without helping an attacker

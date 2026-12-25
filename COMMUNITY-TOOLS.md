@@ -14,7 +14,7 @@ A website where anyone can use Quidcoin without installing a wallet:
 
 Nothing is owed back. The idea is simple: **mine, and use the chain in real life**. A requester gives back by using the coins for a real use: a payment, a file fingerprint, a signed message.
 
-The Quidcoin developers will try to build this web wallet next week, as open code anyone can run with their own node. Anyone is still welcome to build their own, sooner or better.
+Nobody has published one yet. If you build it, please make the code open, so that anyone can run it with their own node.
 
 ## 2. Other ideas
 

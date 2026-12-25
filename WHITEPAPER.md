@@ -1,13 +1,15 @@
 ---
 title: "Quidcoin (QDC): design, limits and rules"
-subtitle: "Whitepaper v0.3, December 2026"
+subtitle: "Whitepaper v0.4, December 2026"
 ---
+
+*This is text 7 of 8 in the Quidcoin chain.*
 
 **Abstract.** Quidcoin is a proof-of-work coin with only post-quantum signatures, two mining puzzles (RandomX and SHA-256d), a fixed supply of just under 111 million coins, and no premine or admin keys. This paper describes its rules, its limits and its threat model.
 
 # 1. What Quidcoin is, in one paragraph
 
-Quidcoin is a proof-of-work coin made from Bitcoin Core v32.1 with a small number of deliberate changes: every signature is post-quantum (SLH-DSA for "Vault" addresses, ML-DSA for "Fast" addresses), blocks are mined with two puzzles side by side (RandomX for CPUs, SHA-256d for SHA-256 chips such as small home miners), a block comes about every 5 minutes, and the supply is fixed at just under 111 million coins. There was no premine, there is no founder reward and no admin key. The chain started with a fair launch: the software was released and mining began at the same moment, with no blocks mined in advance. The name comes from *quid pro quo*, "something for something": like gold, a coin is mined, bought or sold by mutual agreement, and nobody is owed anything.
+Quidcoin is a proof-of-work coin made from Bitcoin Core v32.1 with a small number of deliberate changes: every signature is post-quantum (SLH-DSA for "Vault" addresses, ML-DSA for "Fast" addresses), blocks are mined with two puzzles side by side (RandomX for CPUs, SHA-256d for SHA-256 chips such as small home miners), a block comes about every 5 minutes, and the supply is fixed at just under 111 million coins. There was no premine, there is no special reward for anyone and no admin key. The first block created no coins. The computer of the person who started Quidcoin mined the first blocks, about 77 of them (about 63 QDC in total), in the hour before the software was public. After that, anyone could mine under the same rules. The name comes from *quid pro quo*, "something for something": like gold, a coin is mined, bought or sold by mutual agreement, and nobody is owed anything.
 
 # 2. Design principles
 
@@ -73,7 +75,7 @@ There are two kinds of address. Both are post-quantum.
 - **Lock types:** pay to one key (Vault or Fast), and 2-of-3 multisig (Vault keys). Nothing else.
 - **What is signed:** the standard segwit (BIP143) "sign all" message, covering amounts, all inputs and all outputs, with context "Quidcoin" so signatures cannot be reused elsewhere.
 - **Escape rule for Fast addresses.** ML-DSA is newer and rests on harder-to-judge maths than SLH-DSA. A fifth canary (C4, Section 8a) is locked by an ML-DSA key nobody has. If C4 is ever spent, every node marks ML-DSA as broken: from then on no new Fast outputs are allowed, and Fast coins may only be sent to Vault addresses. **Honest limit:** this is an alarm and a stop, not a full rescue. Whoever broke ML-DSA could still race owners to move Fast coins, and C4 only works if someone has put coins in it. Keep savings in Vault addresses.
-- **Time-lock:** a payment can be locked until a chosen block or date (Bitcoin's CLTV, active from block 1). Useful for savings or inheritance.
+- **Time-locked payment:** a payment can be signed now so that nodes accept it only from a chosen block or date (the transaction's lock time, as in Bitcoin). Useful for inheritance. **Honest limit:** the lock is on that payment, not on the coins. Until it is in a block, the owner can cancel it by spending the coins another way. Quidcoin has no output that locks coins against their own owner.
 - **Fees:** a free market per byte, as in Bitcoin; very small outputs (dust) are not relayed. From block 5,555 every payment must pay at least 1 base unit per virtual byte (a consensus rule, so a miner cannot fill blocks with free junk). One signature per address: if a payment spends several coins of the same address, only the first input carries the signature (about 30 KB saved per extra coin).
 - **Keys:** each user holds their own keys. Lose the key, lose the coins; anyone with the key can spend. There is no recovery, by design.
 
@@ -120,7 +122,7 @@ This is slow on purpose: quantum-safe signatures cost space. Faster layers (for 
 
 1. **No one can change the rules for you.** There are no admin keys. A rule change only happens if people choose to run new software.
 2. **Fixed:** the 111M supply cap, the emission schedule, no premine, no special rewards. Software that changes these is a different coin and should use a different name.
-3. **What happened so far, plainly:** two hard forks were made early in the chain's life, at block 1,400 (emergency difficulty) and block 3,000 (two puzzles, Fast addresses, text rule). Each was announced before its height, tested 3 times, published with code and files, and needed everyone to update. This was fast because the chain was very young.
+3. **What happened so far, plainly:** three hard forks were made early in the chain's life, at block 1,400 (emergency difficulty), block 3,000 (two puzzles, Fast addresses, text rule) and block 5,555 (cheaper data in small steps, minimum fee by size, shared signatures, at most 3 SHA-256d blocks in a row). Each was announced before its height, tested 3 times, published with code and files, and needed everyone to update. This was fast because the chain was very young.
 4. **From now on, the aim is slower:** a written public proposal with reasons, tests, open review, and a long announced lead time before any switch height. Soft forks (tightening rules) are preferred.
 5. **Bugs:** a serious bug may need a fast fix, published with a full explanation. A fix will never be used to move or freeze anyone's coins.
 6. **If a signature scheme breaks:** a new scheme would be added as a new address type and users would move their own coins. No automatic move, no confiscation.
@@ -159,7 +161,7 @@ Everything not listed here is the same as Bitcoin Core v32.1.
 |---|---|
 | Magic bytes | main `f5c1d0b7`, regtest `fbc2d1b8` |
 | Ports | P2P 27333 / RPC 27332 (main) |
-| Genesis | hash d350adfc...bc75b7, nBits 0x2000ffff (= powLimit), output value 0 OP_RETURN |
+| Genesis | hash d350adfc44d3cc5fb0279f41a798d7d1cf88165c440d15c3ae734a3f90bc75b7, merkle root 21776d1d4d99188a54134019a2944bf505b52ead9245e7674561a0868669b807, time 1796405265, nonce 0, nBits 0x2000ffff (= powLimit), output value 0 OP_RETURN |
 | Proof of work | RandomX v1.2.1 of the 80-byte header; key = hash of block at height `floor((h - 65) / 2048) * 2048`. From height 3,000, header version bit 0x100 set means SHA-256d instead |
 | Difficulty | LWMA, N = 60 (per puzzle after 3,000), T = 300 s before 3,000 and 600 s per puzzle after; solve times clamped to [1, 1800] s. Emergency: from 1,400, if block time ≥ previous (same-puzzle) block + 2 h, target × 2 per full 2 h, up to powLimit; in the average it counts at most 4× easier |
 | Chain work after 3,000 | isqrt(own work) × isqrt(latest work of the other puzzle, looking back up to 10,000 blocks) |
