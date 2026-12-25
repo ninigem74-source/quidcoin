@@ -4,7 +4,7 @@ These files are exact copies of the texts in the chain, letter for letter. Chang
 
 To check one yourself, read it from your own node with `quidcoin-cli readdata TRANSACTION`, or open its block in an explorer. If a file here and the chain differ, the chain is the original.
 
-Text 8, "Verify it yourself", comes last and holds the fingerprints of the files. The [BitcoinTalk topic](https://bitcointalk.org/index.php?topic=5602219.0) names its transaction.
+Text 8, "Verify it yourself", holds the fingerprints of texts 1 to 7, of the extra text and of the program files. The extra text, "The details", is saved after text 8, for people who want details.
 
 | Text | Block | Transaction | SHA-256 of the text |
 |---|---|---|---|
@@ -15,3 +15,5 @@ Text 8, "Verify it yourself", comes last and holds the fingerprints of the files
 | [5-LIMITS-AND-RISKS](5-LIMITS-AND-RISKS.txt) | 5568 | `459b960cafe0870366e71ee899777bc2e0fa2e2ea7bfd9b13ebdc18410bbe7b7` | `5c291c7cb2fcd94e10669a59f1772fc76f1a5704f05a8aeb67f4b907c3326d39` |
 | [6-RUN-IT-YOURSELF](6-RUN-IT-YOURSELF.txt) | 5570 | `cc1af2e7b3312b3d7d920c70fdab0254ed5fa47598c15c9990b6319f2d1979b1` | `f556c30a24becb998ef6211d5268e040e40fc39ab3f7256ed9bb74f9e43dab60` |
 | [7-WHITEPAPER](7-WHITEPAPER.txt) | 5571 | `eca68ed50240df86ed1aceb69a1db3098aa54e2cec56458e9fcbde7f6a9f77c4` | `709d30d1a6c57bee676d05ed2515dc34ccffe4523d42bca940a6dec96ad834d8` |
+| [8-VERIFY-IT-YOURSELF](8-VERIFY-IT-YOURSELF.txt) | sent on 25 December 2026, waiting for its block | `298c801f8710c2379f3ddc58ff008803d9a0364cf1d87e9e67940634f8a11bf3` | `dec7497be4d1564e89cca551529ba05be8037f2560af72d2d261782064566c09` |
+| [EXTRA-THE-DETAILS](EXTRA-THE-DETAILS.txt) | not saved in the chain yet | | `c9be7c9497268995e2f195943022939e6d9049bf1be8af71531aa4f059903f37` |
