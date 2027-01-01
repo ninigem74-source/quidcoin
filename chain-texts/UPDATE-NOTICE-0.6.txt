@@ -1,0 +1,33 @@
+QUIDCOIN UPDATE NOTICE: VERSION 0.6 BEFORE BLOCK 9999
+
+New rules start at block 9999, around 12 January 2027. Every node, wallet and miner needs version 0.6 before that block. An older node can end up on another chain. SHA-256 machines need no change, only the node they connect to.
+
+Why: in December 2026 the code was reviewed with the help of several AI systems. The review found real mistakes, and some could harm the chain. Version 0.6 fixes them.
+
+New rules from block 9999:
+1. A long run of blocks of one mining kind counts much less, from the 4th SHA-256 block or the 7th RandomX block in a row.
+2. A very late block never makes the next one harder than normal.
+3. RandomX and SHA-256 always keep their own difficulty.
+4. Long text in a miner's own reward payment counts in the 1 MB text limit.
+
+Version 0.6 also makes the node itself safer, so update as soon as you can.
+
+What stays the same: your coins, keys and addresses, the supply, the rewards and the fees.
+
+Text 6 says 90 days of notice is the safer way. This notice is much shorter, because the update fixes mistakes.
+
+Fingerprints (SHA-256) of the 0.6 files:
+
+99a17d8c0d91f9343dcd36774e3f95989182fef506b948c2e4bb6be15e6e9950   (Quidcoin-Wallet-Setup.exe)
+
+30a90789772c2b7b4477d92349505aa66ee4426751ac85143fddecbfc6826a9b   (Quidcoin-windows-x64.zip)
+
+da736d450e5534da73ffcc0d639076ece391242646e42e30815e18553594f194   (Quidcoin-linux-x86_64.tar.gz)
+
+2ff755206992acc9f776b2e1e34f4320a04539c58da5a7652847acf44c36dbc2   (Quidcoin-linux-aarch64.tar.gz)
+
+7bece400ae300715d362bea9b04f102d918c53fee050763c43f315be6efc5d94   (quidcoin-source.zip)
+
+If you receive a large amount from someone you do not trust, wait for more than 100 blocks.
+
+Nobody can force this update. You choose which program you run. 

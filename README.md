@@ -4,6 +4,8 @@
 
 **UPDATE before block 9999 (about 12 January 2027).** New rules start there. Install [Wallet 0.6](release-files/Quidcoin-Wallet-Setup.exe) or node 0.6 from [release-files](release-files) before that block. Version 0.6 also fixes security problems in the node itself, so please update now and don't wait for the block. Your coins and keys stay. [What changes and why](#block-9999-update-hard-fork)
 
+This notice is also saved in the chain itself, in block 7395: [QUIDCOIN UPDATE NOTICE: VERSION 0.6 BEFORE BLOCK 9999](chain-texts/UPDATE-NOTICE-0.6.txt), with the fingerprints of the 0.6 files. [See it in the explorer](https://ninigem74-source.github.io/quidcoin-explorer/block-7395.html#tx-a0bcd3d098378f13758b5f647d168b2a07a5509084884012027f956c44b54e83)
+
 ## Download version 0.6
 
 Choose one. You don't need both.
