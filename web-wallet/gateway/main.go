@@ -28,13 +28,14 @@ import (
 //go:embed wallet.html
 var page []byte
 
-const version = "0.3"
+const version = "0.4"
 
 type server struct {
-	x            *Index
-	wake         chan struct{}
-	light, heavy chan struct{} // limits on requests handled at the same time
-	fork5555     int
+	x           *Index
+	wake        chan struct{}
+	own, public pool // public: visitors who come through a web server or relay in front
+	visitors    visitors
+	fork5555    int
 }
 
 func reply(w http.ResponseWriter, code int, v any) {
@@ -48,7 +49,7 @@ func fail(w http.ResponseWriter, code int, msg string) {
 	reply(w, code, map[string]string{"error": msg})
 }
 
-func (s *server) api(limit chan struct{}, method string, needSync bool, f http.HandlerFunc) http.HandlerFunc {
+func (s *server) api(heavy bool, method string, needSync bool, f http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Any site may use this API (it only serves public chain data and accepts signed transactions).
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -61,6 +62,22 @@ func (s *server) api(limit chan struct{}, method string, needSync bool, f http.H
 		if r.Method != method {
 			fail(w, http.StatusMethodNotAllowed, "wrong method")
 			return
+		}
+		p := s.own
+		if ip := visitor(r); ip != "" {
+			p = s.public
+			cost := 1.0
+			if heavy {
+				cost = 5
+			}
+			if !s.visitors.allow(ip, cost, time.Now()) {
+				fail(w, http.StatusTooManyRequests, "too many requests, wait a minute and try again")
+				return
+			}
+		}
+		limit := p.light
+		if heavy {
+			limit = p.heavy
 		}
 		select {
 		case limit <- struct{}{}:
@@ -210,11 +227,11 @@ func (s *server) home(w http.ResponseWriter, r *http.Request) {
 func (s *server) handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("/", s.home)
-	m.HandleFunc("/api/info", s.api(s.light, "GET", false, s.info))
-	m.HandleFunc("/api/coins", s.api(s.light, "POST", true, s.coins))
-	m.HandleFunc("/api/prevtx", s.api(s.heavy, "POST", true, s.prevtx))
-	m.HandleFunc("/api/send", s.api(s.heavy, "POST", true, s.send))
-	m.HandleFunc("/api/stamp/", s.api(s.light, "GET", true, s.stamp))
+	m.HandleFunc("/api/info", s.api(false, "GET", false, s.info))
+	m.HandleFunc("/api/coins", s.api(false, "POST", true, s.coins))
+	m.HandleFunc("/api/prevtx", s.api(true, "POST", true, s.prevtx))
+	m.HandleFunc("/api/send", s.api(true, "POST", true, s.send))
+	m.HandleFunc("/api/stamp/", s.api(false, "GET", true, s.stamp))
 	return m
 }
 
@@ -280,7 +297,7 @@ func main() {
 		fmt.Println("Your Quidcoin node is not running yet (" + err.Error() + ").")
 		fmt.Println("Start your node or the Quidcoin Wallet; this window will find it by itself.")
 	}
-	s := &server{x: newIndex(n), wake: make(chan struct{}, 1), light: make(chan struct{}, 16), heavy: make(chan struct{}, 4), fork5555: *testFork}
+	s := &server{x: newIndex(n), wake: make(chan struct{}, 1), own: newPool(), public: newPool(), fork5555: *testFork}
 	go s.x.run(3*time.Second, s.wake)
 
 	fmt.Println("Wallet page: " + url)

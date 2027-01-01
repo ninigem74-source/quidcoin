@@ -28,7 +28,13 @@ Run your node and the gateway on a server, and put a web server with https (or a
     HiddenServiceDir /var/lib/tor/quidcoin-wallet
     HiddenServicePort 80 127.0.0.1:27390
 
-Never open the node's own command port (27332) to others. Limits per visitor belong in the web server in front. You are responsible for the service you run.
+Never open the node's own command port (27332) to others. You are responsible for the service you run.
+
+The server in front must set `X-Forwarded-For`. Then the gateway limits each visitor (200 requests at once, then 2 a second) and visitors can't block your own use. Without that header (for example behind Tor) nobody is limited one by one.
+
+The page can also come from another site than the gateway, for example a static one. Put `wallet.html` there and next to it a file `gateway.json` with the gateways to try, in order:
+
+    {"gateways": ["https://gateway.example.org"]}
 
 ## What to trust
 

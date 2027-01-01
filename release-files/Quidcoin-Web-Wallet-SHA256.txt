@@ -1,2 +1,2 @@
-d27b966018d6e64f6e1044c63ee7eb1f041a704448e94635d67e7e16ea89958b  Quidcoin-Web-Wallet-windows.zip
-bcd80cc261019bd331a8d080e45be9746e449b4c090bdd8f3f50e7b2149362cc  Quidcoin-Web-Wallet-linux.tar.gz
+e04422d40a35e32384b4800b96577d50292b09b22f1eb5e9d7cb2c989c54280c  Quidcoin-Web-Wallet-windows.zip
+b5bb4422d92723654ad3fcad7391a37692872b8c46321c82b7cb34c83739e80b  Quidcoin-Web-Wallet-linux.tar.gz

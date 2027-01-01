@@ -3,6 +3,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { HDKey } from "@scure/bip32";
 import { mnemonicToSeedSync } from "@scure/bip39";
@@ -86,19 +87,19 @@ try {
   await fund();
   check("receives coins", await until(async () => (await total()) === 50), await total());
 
-  const done = async () => {
-    await page.locator("h3.ok, .bad[role=alert]").first().waitFor({ timeout: 60000 });
-    if (await page.locator(".bad[role=alert]").count()) throw new Error("page says: " + (await page.locator(".bad[role=alert]").textContent()));
+  const done = async (p = page) => {
+    await p.locator("h3.ok, .bad[role=alert]").first().waitFor({ timeout: 60000 });
+    if (await p.locator(".bad[role=alert]").count()) throw new Error("page says: " + (await p.locator(".bad[role=alert]").textContent()));
   };
-  const send = async (type, to, amount) => {
-    await settled(); await tab("Send");
-    await page.getByLabel("Pay from").selectOption(type);
-    await page.getByLabel("To (address").fill(to);
-    if (amount === "all") await page.getByLabel("Send everything").check(); else await page.getByLabel("Amount (QDC)").fill(String(amount));
-    await btn("Next").click();
-    await btn("Send now").click();
-    await done();
-    return (await page.locator("p.mono").textContent()).trim();
+  const send = async (type, to, amount, p = page) => {
+    await settled(p); await tab("Send", p);
+    await p.getByLabel("Pay from").selectOption(type);
+    await p.getByLabel("To (address").fill(to);
+    if (amount === "all") await p.getByLabel("Send everything").check(); else await p.getByLabel("Amount (QDC)").fill(String(amount));
+    await btn("Next", p).click();
+    await btn("Send now", p).click();
+    await done(p);
+    return (await p.locator("p.mono").textContent()).trim();
   };
   const witness = (id) => cli("getrawtransaction", id, 1).vin.map((i) => i.txinwitness.length);
   const got = (a) => cli(N, "getreceivedbyaddress", a, 1);
@@ -260,6 +261,30 @@ try {
   await page3.getByLabel("Choose a password").fill("another password"); await page3.getByLabel("Password again").fill("another password");
   await btn("Restore", page3).click();
   check("signing code runs from a saved file", !!(await page3.locator(".big").waitFor({ timeout: 90000 }).then(() => true)));
+
+  // ---- opened from a plain site (the explorer link): the gateway comes from gateway.json ----
+  const site = createServer((q, r) => {
+    const f = { "/w/": ["text/html", readFileSync(new URL("../gateway/wallet.html", import.meta.url))], "/w/gateway.json": ["application/json", JSON.stringify({ gateways: ["http://127.0.0.1:9", url.slice(0, -1)] })],
+      "/off/": ["text/html", readFileSync(new URL("../gateway/wallet.html", import.meta.url))], "/off/gateway.json": ["application/json", '{"gateways":["http://127.0.0.1:9"]}'], "/frame": ["text/html", '<iframe src="/w/"></iframe>'] }[q.url];
+    r.writeHead(f ? 200 : 404, { "Content-Type": f?.[0] ?? "text/plain" }); r.end(f?.[1]);
+  });
+  await new Promise((ok) => site.listen(web + 1, "127.0.0.1", ok));
+  const other = `http://127.0.0.1:${web + 1}`;
+  const net = (p, t) => until(async () => (await p.locator("#net").textContent()).includes(t));
+  const page4 = await openPage(other + "/w/");
+  check("the explorer link connects by itself, past a gateway that is off", await net(page4, "Connected"));
+  check("it shows the gateway it uses", (await page4.getByLabel("Gateway address").inputValue()) === url.slice(0, -1));
+  await btn("Restore with 24 words", page4).click();
+  await page4.getByLabel("Your 24 words").fill(words.join(" "));
+  await page4.getByLabel("Choose a password").fill("another password"); await page4.getByLabel("Password again").fill("another password");
+  await btn("Restore", page4).click(); await page4.locator(".big").waitFor({ timeout: 90000 });
+  await connected(page4); const was = await total(page4);
+  const fromLink = await send("fast", a1, 1, page4); mine(1);
+  check("a payment from the explorer link arrives", cli("getrawtransaction", fromLink, 1, cli("getbestblockhash")).confirmations === 1 && await until(async () => { const t = await total(page4); return t < was - 1 && t > was - 1.01; }));
+  check("a shared gateway that is off is explained", await net(await openPage(other + "/off/"), "shared gateway is offline"));
+  const fr = (await openPage(other + "/frame")).frameLocator("iframe");
+  check("the wallet refuses to run inside another page", /own tab/.test(await fr.locator("#app").textContent()));
+  site.close();
 
   // ---- the gateway refuses nonsense ----
   const api = async (p, b) => { const r = await fetch(url + "api/" + p, b && { method: "POST", body: b }); return [r.status, await r.json()]; };

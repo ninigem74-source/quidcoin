@@ -86,16 +86,41 @@ function crypt(op, ...args) {
 
 let gateway = "", info = null, chain = C.chainParams("main"), chainName = "main";
 const ownOrigin = /^https?:$/.test(location.protocol) ? location.origin : "http://127.0.0.1:27390";
-try { gateway = localStorage.getItem(GATEWAY) || ownOrigin; } catch { gateway = ownOrigin; }
+let chosen = false; // the gateway is settled: saved by the user, or found
+let shared = false; // found in the list of the site this page came from
+let gatewayField = null;
+try { gateway = localStorage.getItem(GATEWAY) || ""; } catch { /* no storage */ }
+if (gateway) chosen = true; else gateway = ownOrigin;
+
+/** A site without its own gateway has a file gateway.json next to this page: {"gateways": ["https://..."]}. */
+async function findGateway() {
+  let list = [];
+  if (/^https?:$/.test(location.protocol)) {
+    try {
+      const r = await fetch("gateway.json", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15_000) });
+      if (r.ok) list = (await r.json()).gateways.filter((u) => /^https?:\/\/[^/]+$/.test(u));
+    } catch { /* no list: the page's own address is the gateway */ }
+  }
+  if (chosen) return; // set by hand meanwhile
+  shared = list.length > 0;
+  for (const u of list) {
+    try { if ((await call("info", null, u)).name !== "quidcoin-gateway") continue; } catch { continue; }
+    if (chosen) return;
+    gateway = u; chosen = true;
+    break;
+  }
+  if (!shared) chosen = true; else if (!chosen) gateway = list[0];
+  if (gatewayField) gatewayField.value = gateway;
+}
 
 async function call(path, body, base = gateway) {
   let r;
   try {
     r = await fetch(base + "/api/" + path, {
-      method: body ? "POST" : "GET", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(90_000),
+      method: body ? "POST" : "GET", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(body ? 90_000 : 15_000),
       ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
-  } catch { throw new Error("The gateway does not answer. Is it running?"); }
+  } catch { throw new Error(shared && base === gateway ? "The shared gateway is offline now. Your coins are safe in the chain. Try again later, or use your own node." : "The gateway does not answer. Is it running?"); }
   let j;
   try { j = await r.json(); } catch { throw new Error("This address is not a Quidcoin gateway."); }
   if (!r.ok) throw Object.assign(new Error(friendly(j.error || "The gateway refused.")), { refused: r.status !== 502 });
@@ -158,6 +183,7 @@ function refresh() {
 }
 async function refreshOnce() {
   try {
+    if (!chosen) await findGateway();
     info = await call("info");
     chain = C.chainParams(info.chain || "main", info.testFork);
     chainName = info.chain || "main";
@@ -272,8 +298,11 @@ function start() {
     h("div", { className: "box" },
       h("p", {}, "Your keys are made here and never leave this browser. Nobody else can see them, and nobody can bring them back if you lose them."),
       btns(h("button", { onclick: createScreen }, "Create a new wallet"), h("button", { className: "alt", onclick: restoreScreen }, "Restore with 24 words"))),
-    note("This is a test version. Use small amounts only."), settingsGateway());
+    note("This is a test version. Use small amounts only."), miningNote(), settingsGateway());
 }
+
+const miningNote = () => h("p", { className: "note" }, "Want to mine? A browser is very slow at it, so this page does not mine. ",
+  h("a", { href: "https://github.com/ninigem74-source/quidcoin#readme", target: "_blank", rel: "noopener noreferrer" }, "Quidcoin Wallet"), " mines much faster, and it already has the node and Tor inside.");
 
 function createScreen() {
   const words = C.newWords(), list = words.split(" "), out = h("div");
@@ -505,8 +534,10 @@ function stampTab() {
 
 function settingsGateway() {
   const g = h("input", { type: "text", value: gateway, spellcheck: false }), out = h("div");
+  gatewayField = g;
   return h("div", { className: "box" }, h("h3", {}, "Gateway"),
     note("The gateway is a small program next to a Quidcoin node. It looks up your addresses and passes your signed payments on. It can see your addresses, but never your keys. The most private way is your own node."),
+    shared && note("This page uses a shared gateway that someone runs for everybody. It works only while that computer is on."),
     field("Gateway address", g),
     btns(job("Save", out, async () => {
       let u;
@@ -514,7 +545,7 @@ function settingsGateway() {
       if (!/^https?:$/.test(u.protocol)) throw new Error("Write it like http://127.0.0.1:27390");
       const i = await call("info", null, u.origin);
       if (i.name !== "quidcoin-gateway") throw new Error("This address is not a Quidcoin gateway.");
-      gateway = g.value = u.origin;
+      gateway = g.value = u.origin; chosen = true; shared = false;
       try { localStorage.setItem(GATEWAY, gateway); } catch { /* not kept */ }
       wallet = null; shown = "";
       await refresh();
@@ -542,8 +573,12 @@ if (location.protocol === "http:" && !/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/
 }
 let storageOk = true;
 try { localStorage.setItem(STORE + "-test", "1"); localStorage.removeItem(STORE + "-test"); } catch { storageOk = false; }
-if (storageOk) start();
+const framed = window.top !== window.self; // another site could lay its own buttons over this page
+if (framed) show(app, h("p", { className: "bad" }, "For your safety this wallet does not work inside another page. Open it in its own tab."));
+else if (storageOk) start();
 else show(app, h("p", { className: "bad" }, "This browser does not allow the page to save anything, so a wallet would be lost. Allow storage for this page, or leave private mode."));
-refresh();
-setInterval(refresh, 15_000);
-addEventListener("focus", refresh); // coming back to the page
+if (!framed) {
+  refresh();
+  setInterval(refresh, 15_000);
+  addEventListener("focus", refresh); // coming back to the page
+}
