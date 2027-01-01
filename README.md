@@ -2,11 +2,19 @@
 
 <a href="logo"><img src="logo/quidcoin-symbol.png" alt="Quidcoin symbol" width="120"></a>
 
-**UPDATE before block 9999 (about 12 January 2027).** New rules start there. Install [Wallet 0.6](release-files/Quidcoin-Wallet-Setup.exe) or node 0.6 from [release-files](release-files) before that block. Version 0.6 also fixes security problems in the node itself, so please update now and don't wait for the block. Your coins and keys stay. [What changes and why](#block-9999-update-hard-fork)
+**UPDATE before block 9999 (about 12 January 2027).** New rules start there. Install [Wallet 0.6.1](release-files/Quidcoin-Wallet-Setup.exe) or node 0.6.1 from [release-files](release-files) before that block. Version 0.6 also fixes security problems in the node itself, so please update now and don't wait for the block. Your coins and keys stay. [What changes and why](#block-9999-update-hard-fork)
 
 This notice is also saved in the chain itself, in block 7395: [QUIDCOIN UPDATE NOTICE: VERSION 0.6 BEFORE BLOCK 9999](chain-texts/UPDATE-NOTICE-0.6.txt), with the fingerprints of the 0.6 files. [See it in the explorer](https://ninigem74-source.github.io/quidcoin-explorer/block-7395.html#tx-a0bcd3d098378f13758b5f647d168b2a07a5509084884012027f956c44b54e83)
 
-## Download version 0.6
+**Already on 0.6? You are ready for block 9999 and don't have to do anything.** Version 0.6.1 has the same rules. It only adds three things:
+
+* The node now tells its own version: `/Quidcoin:0.6.1/` to other nodes, and `v0.6.1` with `-version`. Version 0.6 and older show `/Satoshi:32.1.0/`.
+* `getblocktemplate` can give SHA-256 work to outside pool software: `quidcoin-cli getblocktemplate '{"rules":["segwit"],"algo":"sha256d"}'`. Without `algo` it gives RandomX work, as before.
+* The unit tests (`-DBUILD_TESTS=ON`) fit Quidcoin. Tests that only make sense for Bitcoin are skipped, each with its reason, so a failed test means a real problem.
+
+The fingerprints in block 7395 are those of the 0.6 files. Those files stay [here](https://github.com/ninigem74-source/quidcoin/tree/f58a9f1/release-files).
+
+## Download version 0.6.1
 
 Choose one. You don't need both.
 
@@ -38,7 +46,7 @@ Wanted, built and run by the community (web wallet with all real uses, browser m
 
 Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (build it yourself on macOS), and a short manual. Check every download against SHA256SUMS.txt.
 
-The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 9999 update).
+The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (version 0.6.1).
 
 <a id="new-in-wallet-05-real-life-uses"></a>
 ## Real-life uses in the wallet

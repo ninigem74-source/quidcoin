@@ -106,6 +106,12 @@
 /* Define to the version of this package. */
 #define CLIENT_VERSION_STRING "@CLIENT_VERSION_STRING@"
 
+/* Quidcoin release number */
+#define QUIDCOIN_VERSION_MAJOR @QUIDCOIN_VERSION_MAJOR@
+#define QUIDCOIN_VERSION_MINOR @QUIDCOIN_VERSION_MINOR@
+#define QUIDCOIN_VERSION_PATCH @QUIDCOIN_VERSION_PATCH@
+#define QUIDCOIN_VERSION_STRING "@QUIDCOIN_VERSION_STRING@"
+
 /* Define to 1 if strerror_r returns char *. */
 #cmakedefine STRERROR_R_CHAR_P 1
 

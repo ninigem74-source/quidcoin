@@ -27,6 +27,13 @@ get_directory_property(precious_variables CACHE_VARIABLES)
 # Project / Package metadata
 #=============================
 set(CLIENT_NAME "Quidcoin")
+# Quidcoin's own release number: shown by -version, in debug.log, in the wallet and to other nodes
+# (/Quidcoin:0.6.1/). Raise it in every release. CLIENT_VERSION_* below is the Bitcoin Core version this
+# code is based on; wallet files and settings store that number, so it must never go down.
+set(QUIDCOIN_VERSION_MAJOR 0)
+set(QUIDCOIN_VERSION_MINOR 6)
+set(QUIDCOIN_VERSION_PATCH 1)
+set(QUIDCOIN_VERSION_STRING "${QUIDCOIN_VERSION_MAJOR}.${QUIDCOIN_VERSION_MINOR}.${QUIDCOIN_VERSION_PATCH}")
 set(CLIENT_VERSION_MAJOR 32)
 set(CLIENT_VERSION_MINOR 1)
 set(CLIENT_VERSION_BUILD 0)

@@ -64,6 +64,7 @@
 #include <versionbits.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -687,6 +688,7 @@ static RPCMethod getblocktemplate()
                     {"segwit", RPCArg::Type::STR, RPCArg::Optional::NO, "(literal) indicates client side segwit support"},
                     {"str", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "other client side supported softfork deployment"},
                 }},
+                {"algo", RPCArg::Type::STR, RPCArg::Default{"randomx"}, "Quidcoin: proof of work of the template: randomx or sha256d. Each has its own difficulty, so ask for the one you mine."},
                 {"longpollid", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "delay processing request until the result would vary significantly from the \"longpollid\" of a prior template"},
                 {"data", RPCArg::Type::STR_HEX, RPCArg::Optional::OMITTED, "proposed block data to check, encoded in hexadecimal; valid only for mode=\"proposal\""},
             },
@@ -746,6 +748,7 @@ static RPCMethod getblocktemplate()
                 {RPCResult::Type::NUM, "weightlimit", /*optional=*/true, "limit of block weight"},
                 {RPCResult::Type::NUM_TIME, "curtime", "current timestamp in " + UNIX_EPOCH_TIME + ". Adjusted for the proposed BIP94 timewarp rule."},
                 {RPCResult::Type::STR, "bits", "compressed target of next block"},
+                {RPCResult::Type::STR, "algo", "proof of work of this template: randomx or sha256d"},
                 {RPCResult::Type::STR_HEX, "seedhash", "RandomX key (seed block hash) for the next block"},
                 {RPCResult::Type::NUM, "height", "The height of the next block"},
                 {RPCResult::Type::STR_HEX, "signet_challenge", /*optional=*/true, "Only on signet"},
@@ -764,6 +767,7 @@ static RPCMethod getblocktemplate()
 
     std::string strMode = "template";
     UniValue lpval = NullUniValue;
+    bool sha256d{false};
     std::set<std::string> setClientRules;
     if (!request.params[0].isNull())
     {
@@ -803,6 +807,13 @@ static RPCMethod getblocktemplate()
             return BIP22ValidationResult(TestBlockValidity(chainman.ActiveChainstate(), block, /*check_pow=*/false, /*check_merkle_root=*/true));
         }
 
+        if (const UniValue& algoval{oparam.find_value("algo")}; !algoval.isNull()) {
+            if (!algoval.isStr() || (algoval.get_str() != "randomx" && algoval.get_str() != "sha256d")) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "algo must be randomx or sha256d");
+            }
+            sha256d = algoval.get_str() == "sha256d";
+        }
+
         const UniValue& aClientRules = oparam.find_value("rules");
         if (aClientRules.isArray()) {
             for (unsigned int i = 0; i < aClientRules.size(); ++i) {
@@ -826,10 +837,19 @@ static RPCMethod getblocktemplate()
         }
     }
 
-    static unsigned int nTransactionsUpdatedLast;
+    // Quidcoin: the last template is kept for each proof of work, so a request never gets the other one's template.
+    struct LastTemplate {
+        unsigned int transactions_updated{0};
+        CBlockIndex* prev{nullptr};
+        int64_t time_start{0};
+        std::unique_ptr<BlockTemplate> block_template;
+    };
+    static std::array<LastTemplate, 2> last_templates;
     const CTxMemPool& mempool = EnsureMemPool(node);
 
     WAIT_LOCK(cs_main, cs_main_lock);
+    LastTemplate& last{last_templates[sha256d]};
+    unsigned int& nTransactionsUpdatedLast{last.transactions_updated};
     uint256 tip{CHECK_NONFATAL(miner.getTip()).value().hash};
 
     // Long Polling (BIP22)
@@ -909,9 +929,9 @@ static RPCMethod getblocktemplate()
     }
 
     // Update block
-    static CBlockIndex* pindexPrev;
-    static int64_t time_start;
-    static std::unique_ptr<BlockTemplate> block_template;
+    CBlockIndex*& pindexPrev{last.prev};
+    int64_t& time_start{last.time_start};
+    std::unique_ptr<BlockTemplate>& block_template{last.block_template};
     if (!pindexPrev || pindexPrev->GetBlockHash() != tip ||
         (mempool.GetTransactionsUpdated() != nTransactionsUpdatedLast && GetTime() - time_start > 5))
     {
@@ -921,13 +941,16 @@ static RPCMethod getblocktemplate()
         // Store the pindexBest used before createNewBlock, to avoid races
         nTransactionsUpdatedLast = mempool.GetTransactionsUpdated();
         CBlockIndex* pindexPrevNew = chainman.m_blockman.LookupBlockIndex(tip);
+        if (sha256d && pindexPrevNew->nHeight + 1 < consensusParams.nQuidForkHeight) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("sha256d blocks start at height %d", consensusParams.nQuidForkHeight));
+        }
         time_start = GetTime();
 
         // Create new block. Opt-out of cooldown mechanism, because it would add
         // a delay to each getblocktemplate call. This differs from typical
         // long-lived IPC usage, where the overhead is paid only when creating
         // the initial template.
-        block_template = miner.createNewBlock({}, /*cooldown=*/false);
+        block_template = miner.createNewBlock({ .sha256d = sha256d }, /*cooldown=*/false);
         CHECK_NONFATAL(block_template);
 
 
@@ -1071,6 +1094,7 @@ static RPCMethod getblocktemplate()
     }
     result.pushKV("curtime", block.GetBlockTime());
     result.pushKV("bits", strprintf("%08x", block.nBits));
+    result.pushKV("algo", sha256d ? "sha256d" : "randomx");
     result.pushKV("seedhash", GetRandomXSeedHash(pindexPrev).GetHex());
     result.pushKV("height", pindexPrev->nHeight + 1);
 

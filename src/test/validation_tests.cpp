@@ -21,49 +21,43 @@
 
 BOOST_FIXTURE_TEST_SUITE(validation_tests, BasicTestingSetup)
 
-static void TestBlockSubsidyHalvings(const Consensus::Params& consensusParams)
-{
-    int maxHalvings = 64;
-    CAmount nInitialSubsidy = 50 * COIN;
-
-    CAmount nPreviousSubsidy = nInitialSubsidy * 2; // for height == 0
-    BOOST_CHECK_EQUAL(nPreviousSubsidy, nInitialSubsidy * 2);
-    for (int nHalvings = 0; nHalvings < maxHalvings; nHalvings++) {
-        int nHeight = nHalvings * consensusParams.nSubsidyHalvingInterval;
-        CAmount nSubsidy = GetBlockSubsidy(nHeight, consensusParams);
-        BOOST_CHECK(nSubsidy <= nInitialSubsidy);
-        BOOST_CHECK_EQUAL(nSubsidy, nPreviousSubsidy / 2);
-        nPreviousSubsidy = nSubsidy;
-    }
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(maxHalvings * consensusParams.nSubsidyHalvingInterval, consensusParams), 0);
-}
-
-static void TestBlockSubsidyHalvings(int nSubsidyHalvingInterval)
-{
-    Consensus::Params consensusParams;
-    consensusParams.nSubsidyHalvingInterval = nSubsidyHalvingInterval;
-    TestBlockSubsidyHalvings(consensusParams);
-}
-
 BOOST_AUTO_TEST_CASE(block_subsidy_test)
 {
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
-    TestBlockSubsidyHalvings(chainParams->GetConsensus()); // As in main
-    TestBlockSubsidyHalvings(150); // As in regtest
-    TestBlockSubsidyHalvings(1000); // Just another interval
+    const auto& params = chainParams->GetConsensus();
+    const CAmount full{2'114'285'714}; // 37,000,000 QDC / 1,750,000 blocks
+    // Slow start: the reward grows from 0 over the first 1,000 blocks.
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(0, params), 0);
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(1, params), full / 1000);
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(500, params), full / 2);
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(1000, params), full);
+    // Then it is multiplied by 2/3 every 1,750,000 blocks (moved 500 blocks later by the slow start).
+    CAmount expected{full};
+    for (int64_t era = 1; era <= 60; ++era) {
+        const int64_t start{500 + era * params.nSubsidyHalvingInterval};
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(start - 1, params), expected);
+        expected = expected * 2 / 3;
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(start, params), expected);
+    }
+    BOOST_CHECK_EQUAL(expected, 0);
 }
 
 BOOST_AUTO_TEST_CASE(subsidy_limit_test)
 {
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
-    CAmount nSum = 0;
-    for (int nHeight = 0; nHeight < 14000000; nHeight += 1000) {
-        CAmount nSubsidy = GetBlockSubsidy(nHeight, chainParams->GetConsensus());
-        BOOST_CHECK(nSubsidy <= 50 * COIN);
-        nSum += nSubsidy * 1000;
-        BOOST_CHECK(MoneyRange(nSum));
+    const auto& params = chainParams->GetConsensus();
+    CAmount sum{0};
+    for (int height = 0; height < 1000; ++height) sum += GetBlockSubsidy(height, params);
+    // From block 1,000 on the reward only changes at 500 + n * 1,750,000.
+    int64_t height{1000};
+    for (int64_t era = 1; era <= 60; ++era) {
+        const int64_t next{500 + era * params.nSubsidyHalvingInterval};
+        sum += (next - height) * GetBlockSubsidy(height, params);
+        BOOST_CHECK(MoneyRange(sum));
+        height = next;
     }
-    BOOST_CHECK_EQUAL(nSum, CAmount{2099999997690000});
+    BOOST_CHECK(sum < MAX_MONEY);
+    BOOST_CHECK(sum > 110'999'000 * COIN);
 }
 
 BOOST_AUTO_TEST_CASE(signet_parse_tests)

@@ -28,6 +28,12 @@ inline constexpr int CLIENT_VERSION =
                          +     100 * CLIENT_VERSION_MINOR
                          +       1 * CLIENT_VERSION_BUILD;
 
+//! Quidcoin release number in the same form (0.6.1 = 601), sent to other nodes in the 'version' message.
+inline constexpr int QUIDCOIN_VERSION =
+                             10000 * QUIDCOIN_VERSION_MAJOR
+                         +     100 * QUIDCOIN_VERSION_MINOR
+                         +       1 * QUIDCOIN_VERSION_PATCH;
+
 extern const std::string UA_NAME;
 
 

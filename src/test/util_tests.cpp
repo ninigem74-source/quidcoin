@@ -479,7 +479,8 @@ BOOST_AUTO_TEST_CASE(util_ParseMoney)
     BOOST_CHECK_EQUAL(ParseMoney(" 0.00000001").value(), COIN/100000000);
 
     // Parsing amount that cannot be represented should fail
-    BOOST_CHECK(!ParseMoney("100000000.00"));
+    BOOST_CHECK_EQUAL(ParseMoney("111000000.00").value(), MAX_MONEY);
+    BOOST_CHECK(!ParseMoney("111000000.01"));
     BOOST_CHECK(!ParseMoney("0.000000001"));
 
     // Parsing empty string should fail

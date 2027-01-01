@@ -45,6 +45,7 @@
 #include <rpc/register.h>
 #include <rpc/server.h>
 #include <scheduler.h>
+#include <script/pqsig.h>
 #include <script/interpreter.h>
 #include <script/script.h>
 #include <script/sign.h>
@@ -421,20 +422,15 @@ TestChain100Setup::TestChain100Setup(
         {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}};
     coinbaseKey.Set(vchKey.begin(), vchKey.end(), true);
 
-    // Generate a 100-block chain:
-    this->mineBlocks(COINBASE_MATURITY);
-
-    {
-        LOCK(::cs_main);
-        assert(
-            m_node.chainman->ActiveChain().Tip()->GetBlockHash().ToString() ==
-            "0ee6e270d6594249e548110619f7bd690695beb219b915da4a2e84e2b61ed60f");
-    }
+    // Generate a 100-block chain (Quidcoin's COINBASE_MATURITY is 500; the tests that use this chain expect 100 blocks):
+    this->mineBlocks(100);
+    assert(WITH_LOCK(::cs_main, return m_node.chainman->ActiveChain().Height()) == 100);
 }
 
 void TestChain100Setup::mineBlocks(int num_blocks)
 {
-    CScript scriptPubKey = CScript() << ToByteVector(coinbaseKey.GetPubKey()) << OP_CHECKSIG;
+    // Quidcoin: outputs must be post-quantum, so the old coinbaseKey (ECDSA) cannot be paid.
+    const CScript scriptPubKey{PQScriptForProgram(uint256::ONE)};
     for (int i = 0; i < num_blocks; i++) {
         std::vector<CMutableTransaction> noTxns;
         CBlock b = CreateAndProcessBlock(noTxns, scriptPubKey);
@@ -461,7 +457,9 @@ CBlock TestChain100Setup::CreateBlock(
     }
     RegenerateCommitments(block, *Assert(m_node.chainman));
 
-    while (!CheckProofOfWork(block.GetHash(), block.nBits, m_node.chainman->GetConsensus())) ++block.nNonce;
+    // Quidcoin: these blocks are RandomX blocks.
+    const CBlockIndex* prev{WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(block.hashPrevBlock))};
+    while (!CheckRandomXProofOfWork(block, prev, m_node.chainman->GetConsensus())) ++block.nNonce;
 
     return block;
 }

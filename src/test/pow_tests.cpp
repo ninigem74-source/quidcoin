@@ -14,71 +14,60 @@
 
 BOOST_FIXTURE_TEST_SUITE(pow_tests, BasicTestingSetup)
 
-/* Test calculation of next difficulty target with no constraints applying */
-BOOST_AUTO_TEST_CASE(get_next_work)
+// Bitcoin's 2016-block tests (get_next_work*) are gone: Quidcoin sets the difficulty at every block.
+// More difficulty tests: quidcoin_node_fixes_tests.cpp and test/functional (dual_lwma_test, fork9999_test).
+
+/* Steady 5-minute blocks keep the difficulty, fast blocks raise it, slow blocks lower it, and it never gets easier than the limit */
+BOOST_AUTO_TEST_CASE(lwma_every_block)
 {
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
-    int64_t nLastRetargetTime = 1261130161; // Block #30240
-    CBlockIndex pindexLast;
-    pindexLast.nHeight = 32255;
-    pindexLast.nTime = 1262152739;  // Block #32255
-    pindexLast.nBits = 0x1d00ffff;
+    const auto& consensus = chainParams->GetConsensus();
+    const auto next_target = [&](int64_t spacing, uint32_t bits) {
+        std::vector<CBlockIndex> blocks(1000); // one mining kind only (before block 3000)
+        for (size_t i = 0; i < blocks.size(); ++i) {
+            blocks[i].pprev = i ? &blocks[i - 1] : nullptr;
+            blocks[i].nHeight = i;
+            blocks[i].nTime = 1'800'000'000 + i * spacing;
+            blocks[i].nBits = bits;
+            blocks[i].BuildSkip();
+        }
+        CBlockHeader next;
+        next.nTime = blocks.back().nTime + spacing;
+        const unsigned int next_bits{GetNextWorkRequired(&blocks.back(), &next, consensus)};
+        BOOST_CHECK(PermittedDifficultyTransition(consensus, 1000, bits, next_bits));
+        arith_uint256 target;
+        target.SetCompact(next_bits);
+        return target;
+    };
+    constexpr uint32_t BITS{0x1e00ffff};
+    arith_uint256 old_target;
+    old_target.SetCompact(BITS);
+    const arith_uint256 limit{UintToArith256(consensus.powLimit)};
 
-    // Here (and below): expected_nbits is calculated in
-    // CalculateNextWorkRequired(); redoing the calculation here would be just
-    // reimplementing the same code that is written in pow.cpp. Rather than
-    // copy that code, we just hardcode the expected result.
-    unsigned int expected_nbits = 0x1d00d86aU;
-    BOOST_CHECK_EQUAL(CalculateNextWorkRequired(&pindexLast, nLastRetargetTime, chainParams->GetConsensus()), expected_nbits);
-    BOOST_CHECK(PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, expected_nbits));
+    const arith_uint256 steady{next_target(consensus.nPowTargetSpacing, BITS)};
+    BOOST_CHECK(steady > old_target / 100 * 98);
+    BOOST_CHECK(steady < old_target / 100 * 102);
+    BOOST_CHECK(next_target(consensus.nPowTargetSpacing / 2, BITS) < old_target / 100 * 60);
+    BOOST_CHECK(next_target(consensus.nPowTargetSpacing * 2, BITS) > old_target / 100 * 150);
+    BOOST_CHECK(next_target(consensus.nPowTargetSpacing * 6, limit.GetCompact()) <= limit);
 }
 
-/* Test the constraint on the upper bound for next work */
-BOOST_AUTO_TEST_CASE(get_next_work_pow_limit)
+/* The main network's settings: changing one of these by accident would split the chain */
+BOOST_AUTO_TEST_CASE(quidcoin_main_settings)
 {
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
-    int64_t nLastRetargetTime = 1231006505; // Block #0
-    CBlockIndex pindexLast;
-    pindexLast.nHeight = 2015;
-    pindexLast.nTime = 1233061996;  // Block #2015
-    pindexLast.nBits = 0x1d00ffff;
-    unsigned int expected_nbits = 0x1d00ffffU;
-    BOOST_CHECK_EQUAL(CalculateNextWorkRequired(&pindexLast, nLastRetargetTime, chainParams->GetConsensus()), expected_nbits);
-    BOOST_CHECK(PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, expected_nbits));
-}
-
-/* Test the constraint on the lower bound for actual time taken */
-BOOST_AUTO_TEST_CASE(get_next_work_lower_limit_actual)
-{
-    const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
-    int64_t nLastRetargetTime = 1279008237; // Block #66528
-    CBlockIndex pindexLast;
-    pindexLast.nHeight = 68543;
-    pindexLast.nTime = 1279297671;  // Block #68543
-    pindexLast.nBits = 0x1c05a3f4;
-    unsigned int expected_nbits = 0x1c0168fdU;
-    BOOST_CHECK_EQUAL(CalculateNextWorkRequired(&pindexLast, nLastRetargetTime, chainParams->GetConsensus()), expected_nbits);
-    BOOST_CHECK(PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, expected_nbits));
-    // Test that reducing nbits further would not be a PermittedDifficultyTransition.
-    unsigned int invalid_nbits = expected_nbits-1;
-    BOOST_CHECK(!PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, invalid_nbits));
-}
-
-/* Test the constraint on the upper bound for actual time taken */
-BOOST_AUTO_TEST_CASE(get_next_work_upper_limit_actual)
-{
-    const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
-    int64_t nLastRetargetTime = 1263163443; // NOTE: Not an actual block time
-    CBlockIndex pindexLast;
-    pindexLast.nHeight = 46367;
-    pindexLast.nTime = 1269211443;  // Block #46367
-    pindexLast.nBits = 0x1c387f6f;
-    unsigned int expected_nbits = 0x1d00e1fdU;
-    BOOST_CHECK_EQUAL(CalculateNextWorkRequired(&pindexLast, nLastRetargetTime, chainParams->GetConsensus()), expected_nbits);
-    BOOST_CHECK(PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, expected_nbits));
-    // Test that increasing nbits further would not be a PermittedDifficultyTransition.
-    unsigned int invalid_nbits = expected_nbits+1;
-    BOOST_CHECK(!PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, invalid_nbits));
+    const auto& consensus = chainParams->GetConsensus();
+    BOOST_CHECK_EQUAL(consensus.hashGenesisBlock.ToString(), "d350adfc44d3cc5fb0279f41a798d7d1cf88165c440d15c3ae734a3f90bc75b7");
+    BOOST_CHECK_EQUAL(consensus.nPowTargetSpacing, 300);
+    BOOST_CHECK_EQUAL(consensus.nPowTargetTimespan, 60 * 300);
+    BOOST_CHECK_EQUAL(consensus.nSubsidyHalvingInterval, 1'750'000);
+    BOOST_CHECK_EQUAL(consensus.nSlowStartBlocks, 1'000);
+    BOOST_CHECK_EQUAL(consensus.nEmergencyDiffHeight, 1'400);
+    BOOST_CHECK_EQUAL(consensus.nQuidForkHeight, 3'000);
+    BOOST_CHECK_EQUAL(consensus.nQuid4444Height, 5'555);
+    BOOST_CHECK_EQUAL(consensus.nQuid9999Height, 9'999);
+    BOOST_CHECK_EQUAL(chainParams->GetDefaultPort(), 27333);
+    BOOST_CHECK_EQUAL(chainParams->Bech32HRP(), "qd");
 }
 
 BOOST_AUTO_TEST_CASE(CheckProofOfWork_test_negative_target)
@@ -177,11 +166,14 @@ void sanity_check_chainparams(const ArgsManager& args, ChainType chain_type)
     BOOST_CHECK(!over);
     BOOST_CHECK(UintToArith256(consensus.powLimit) >= pow_compact);
 
-    // check max target * 4*nPowTargetTimespan doesn't overflow -- see pow.cpp:CalculateNextWorkRequired()
-    if (!consensus.fPowNoRetargeting) {
-        arith_uint256 targ_max{UintToArith256(uint256{"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"})};
-        targ_max /= consensus.nPowTargetTimespan*4;
-        BOOST_CHECK(UintToArith256(consensus.powLimit) < targ_max);
+    // The difficulty sum times its largest weighted time must fit in 256 bits -- see pow.cpp:LwmaNextWorkRequired().
+    // The sum is divided by k * N first (N = 60 blocks, k = N * (N + 1) / 2 * spacing) and one block counts at most 6 spacings.
+    if (chain_type == ChainType::MAIN) {
+        const int64_t n{consensus.nPowTargetTimespan / consensus.nPowTargetSpacing};
+        const int64_t k{n * (n + 1) / 2 * consensus.nPowTargetSpacing};
+        const arith_uint256 largest_sum{UintToArith256(consensus.powLimit) / (k * n) * n};
+        const arith_uint256 max{UintToArith256(uint256{"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"})};
+        BOOST_CHECK(largest_sum < max / (6 * k));
     }
 }
 

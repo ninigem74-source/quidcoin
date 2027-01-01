@@ -968,7 +968,7 @@ UniValue CRPCTable::buildOpenRPCDoc(bool include_hidden) const
         methods.push_back(std::move(method));
     }
 
-    std::string version{"v" CLIENT_VERSION_STRING};
+    std::string version{"v" QUIDCOIN_VERSION_STRING};
     if (!CLIENT_VERSION_IS_RELEASE) version += "-dev";
 
     UniValue info{UniValue::VOBJ};
