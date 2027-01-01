@@ -8,7 +8,7 @@ same computer. This guide shows three uses:
 2. **Fingerprints** - prove when a file (for example AI output) existed.
 3. **Signed identity** - prove a text came from a certain address.
 
-Every command here works with node 0.5 (or Wallet 0.5).
+Every command here works with node 0.6 (or Wallet 0.6).
 
 ---
 

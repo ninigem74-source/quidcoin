@@ -18,7 +18,7 @@ HOW IT WORKS
   Bitcoin farms. If they join, a small miner finds fewer blocks.
 
 YOU NEED
-- Quidcoin 0.5 (node or Windows wallet), fully synced.
+- Quidcoin 0.6 (node or Windows wallet), fully synced.
 - A Quidcoin address (qd1z... or qd1r...).
 - The miner and the PC on the same home network.
 

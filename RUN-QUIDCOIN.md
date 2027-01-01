@@ -180,7 +180,7 @@ The [whitepaper](WHITEPAPER.md) lists what should stay fixed: the 111,000,000 su
 | What | Where |
 |---|---|
 | Rules of the chain | [WHITEPAPER.md](WHITEPAPER.md) |
-| Wallet tools, step by step | [Wallet 0.5 manual](release-files/Quidcoin-Wallet-0.5-Manual.txt) |
+| Wallet tools, step by step | [Wallet tools manual](release-files/Quidcoin-Wallet-0.5-Manual.txt) (written for 0.5, the same in 0.6) |
 | Node commands and network settings | [Block 5555 manual](release-files/Quidcoin-Update-5555-Manual.txt) |
 | Using a node from your own program | [PROGRAMS-AND-AI.md](PROGRAMS-AND-AI.md) |
 | Ideas for things to build | [COMMUNITY-TOOLS.md](COMMUNITY-TOOLS.md) |

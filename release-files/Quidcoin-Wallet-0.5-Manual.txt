@@ -2,6 +2,9 @@ QUIDCOIN WALLET 0.5 - NEW TOOLS - HOW TO USE
 ============================================
 Built with AI assistance. No guarantees.
 
+These tools work the same in Wallet 0.6. Install 0.6, not 0.5: older
+versions can stop following the chain at block 9999.
+
 Wallet 0.5 adds 5 tools. No fork: nothing changes in the chain rules, and
 nodes that do not update keep working. Your wallet and coins stay.
 
