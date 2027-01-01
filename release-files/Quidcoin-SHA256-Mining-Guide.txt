@@ -78,6 +78,12 @@ Test with a CPU (very slow, only to check the setup), cpuminer:
 - When the miner disconnects the log shows how many shares and blocks
   it sent.
 
+POOL SOFTWARE: outside pool software can get SHA-256 work from the node
+(from version 0.6.1 on):
+  getblocktemplate {"rules":["segwit"],"algo":"sha256d"}
+Without "algo" the node gives RandomX work. Each kind has its own
+difficulty. The payout address must be a qd1z or qd1r address.
+
 STOP: put your old pool settings back in the miner. Remove stratum=3333
 from quidcoin.conf (or the -stratum option) and restart the node.
 
