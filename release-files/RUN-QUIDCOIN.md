@@ -160,11 +160,11 @@ Nobody who helps you ever needs your wallet file, private key, password or acces
 
 Most updates don't touch the rules, and each person can install them whenever they like. A **hard fork** changes the rules. Every node, wallet, miner and explorer must then update before a chosen block, or it stops following the new chain.
 
-Quidcoin did this at blocks 1400, 3000 and 5555. All three came quickly because the chain was very young. Each person chooses which program to run. A slower way is safer:
+Quidcoin did this at blocks 1400, 3000, 5555 and 9999. They came quickly because the chain was very young, and the last one because it fixes mistakes. Each person chooses which program to run. A slower way is safer:
 
 1. **Publish the idea first**, with the reason, the exact rule and the risks. Leave time for people to disagree.
-2. **Write the code.** Fork heights are in `src/kernel/chainparams.cpp`. Search the code for `nQuid4444Height` to see how the block 5555 change was done (it was first planned for block 4444, and the old name stayed).
-3. **Test it** on `-regtest`. The options `-test=fork` and `-test=fork4444` switch the earlier rules on at low blocks, and a new fork can copy that. The Quidcoin tests are in [test/quidcoin](test/quidcoin).
+2. **Write the code.** Fork heights are in `src/kernel/chainparams.cpp`. Search the code for `nQuid9999Height` to see how the last change was done.
+3. **Test it** on `-regtest`. The options `-test=fork`, `-test=fork4444` and `-test=fork9999` switch the earlier rules on at low blocks, and a new fork can copy that. The Quidcoin tests are in [test/quidcoin](test/quidcoin).
 4. **Choose a block far ahead.** There are about 288 blocks a day, so 90 days is about 26,000 blocks.
 5. **Publish code and program files early**, and ask miners, node runners and explorer owners to confirm that they have updated.
 6. **Go ahead only if most of them have.** Otherwise move the block further out.
