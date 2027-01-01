@@ -211,9 +211,9 @@ Without the wallet window: `quidcoind -mine=qd1zYOURADDRESS -minethreads=2` (plu
 
 **Bitaxe / SHA-256 miners (from block 3000):** add `stratum=3333` to `quidcoin.conf` and restart. In the Bitaxe settings use your PC's local IP, port 3333, user = your qd1z or qd1r address, password `x`. Allow port 3333 only on your home network; do not open it to the internet. Full guide (Bitaxe, other ASICs, firewall, how to check): `release-files/Quidcoin-SHA256-Mining-Guide.txt`.
 
-## Web wallet (test version)
+## Web wallet
 
-A wallet that runs in the browser: receive, send, sign a message, stamp a file. Keys are made and used only inside the browser. Use small amounts while it is a test version.
+A wallet that runs in the browser: receive, send, sign a message, stamp a file. Keys are made and used only inside the browser. It is new, so use small amounts.
 
 Start your own node 0.6 (or the wallet above), then start the small gateway program: it finds the node and opens the wallet page on your computer. Downloads: `release-files/Quidcoin-Web-Wallet-windows.zip`, `release-files/Quidcoin-Web-Wallet-linux.tar.gz` (x86_64 and ARM64), fingerprints in `release-files/Quidcoin-Web-Wallet-SHA256.txt`. Anyone can also run it for others. Guide, source and what to trust: [web-wallet](web-wallet).
 

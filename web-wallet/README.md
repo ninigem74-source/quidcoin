@@ -1,6 +1,6 @@
-# Quidcoin web wallet (test version)
+# Quidcoin web wallet
 
-A wallet that runs in the browser: receive, send, sign a message, stamp a file. Keys are made and used only inside the browser. Use small amounts while it is a test version.
+A wallet that runs in the browser: receive, send, sign a message, stamp a file. Keys are made and used only inside the browser. It is new, so use small amounts.
 
 Two parts:
 

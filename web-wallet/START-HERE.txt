@@ -1,4 +1,4 @@
-Quidcoin web wallet - test version. Use small amounts only.
+Quidcoin web wallet - new, use small amounts only.
 
 1. Start your Quidcoin node, or open the Quidcoin Wallet app
    (version 0.6 or later).

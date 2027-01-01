@@ -298,7 +298,7 @@ function start() {
     h("div", { className: "box" },
       h("p", {}, "Your keys are made here and never leave this browser. Nobody else can see them, and nobody can bring them back if you lose them."),
       btns(h("button", { onclick: createScreen }, "Create a new wallet"), h("button", { className: "alt", onclick: restoreScreen }, "Restore with 24 words"))),
-    note("This is a test version. Use small amounts only."), miningNote(), settingsGateway());
+    note("This wallet is new. Use small amounts only."), miningNote(), settingsGateway());
 }
 
 const miningNote = () => h("p", { className: "note" }, "Want to mine? A browser is very slow at it, so this page does not mine. ",
