@@ -1,0 +1,17 @@
+Quidcoin web wallet - test version. Use small amounts only.
+
+1. Start your Quidcoin node, or open the Quidcoin Wallet app
+   (version 0.6 or later).
+2. Double-click Quidcoin-Web-Wallet.exe.
+   If Windows shows a blue box: More info, then Run anyway.
+3. Your browser opens http://127.0.0.1:27390
+   Keep the black window open while you use the wallet.
+4. Create a new wallet. Write the 24 words on paper.
+
+To stop: close the black window. Your coins stay on the chain.
+The 24 words bring the wallet back in any browser.
+
+If it says no node was found: open PowerShell in this folder and run
+   .\Quidcoin-Web-Wallet.exe -datadir=C:\path\to\your\node\data
+
+Experimental, built with AI assistance. No guarantees.

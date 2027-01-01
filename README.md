@@ -211,6 +211,12 @@ Without the wallet window: `quidcoind -mine=qd1zYOURADDRESS -minethreads=2` (plu
 
 **Bitaxe / SHA-256 miners (from block 3000):** add `stratum=3333` to `quidcoin.conf` and restart. In the Bitaxe settings use your PC's local IP, port 3333, user = your qd1z or qd1r address, password `x`. Allow port 3333 only on your home network; do not open it to the internet. Full guide (Bitaxe, other ASICs, firewall, how to check): `release-files/Quidcoin-SHA256-Mining-Guide.txt`.
 
+## Web wallet (test version)
+
+A wallet that runs in the browser: receive, send, sign a message, stamp a file. Keys are made and used only inside the browser. Use small amounts while it is a test version.
+
+Start your own node 0.6 (or the wallet above), then start the small gateway program: it finds the node and opens the wallet page on your computer. Downloads: `release-files/Quidcoin-Web-Wallet-windows.zip`, `release-files/Quidcoin-Web-Wallet-linux.tar.gz` (x86_64 and ARM64), fingerprints in `release-files/Quidcoin-Web-Wallet-SHA256.txt`. Anyone can also run it for others. Guide, source and what to trust: [web-wallet](web-wallet).
+
 ## Windows wallet (older PowerShell version)
 
 Built with AI assistance. Most people should use the wallet installer above. This older one now has node 0.6 inside. A copy downloaded before 1 January 2027 has an old node that stopped at block 5555: back up your key file, close the wallet, then unzip the new download over the old folder. Your key file stays. Download `release-files/Quidcoin-Wallet-windows.zip` (check it against `release-files/Quidcoin-Wallet-SHA256.txt`), unzip, and double-click `Quidcoin Wallet`. It runs its own node over Tor (Tor is downloaded from torproject.org on first start and checked), keeps your keys only on your PC, and has Send, Receive, New address, Import key file and Back up key. Source of the wallet: `wallet/`.

@@ -4,6 +4,8 @@ Quidcoin has no company, no owner and no official services. If you want somethin
 
 ## 1. Most wanted: a web wallet with all real uses
 
+**First version: [web-wallet](web-wallet)** (receive, send, sign a message, stamp a file). Wanted now: people who run it for others, and the missing parts below.
+
 A website where anyone can use Quidcoin without installing a wallet:
 
 * Keys are made and every payment is signed inside the visitor's browser. The site never sees or holds the keys.
@@ -14,7 +16,7 @@ A website where anyone can use Quidcoin without installing a wallet:
 
 Nothing is owed back. The idea is simple: **mine, and use the chain in real life**. A requester gives back by using the coins for a real use: a payment, a file fingerprint, a signed message.
 
-Nobody has published one yet. If you build it, please make the code open, so that anyone can run it with their own node.
+If you build on it or write your own, please make the code open, so that anyone can run it with their own node.
 
 ## 2. Other ideas
 
