@@ -11,11 +11,12 @@ Each test prints PASS or FAIL per check and a total at the end.
 | Test | What it checks | Checks |
 |---|---|---|
 | `phase4c_emergency.py` | Block 1400 rule: difficulty falls when no block comes for 2 hours | 14 |
-| `fork_test.py` | Block 3000 rules: two kinds of mining, Fast addresses, text fee, block size | 26 |
+| `fork_test.py` | Block 3000 rules: two kinds of mining, Fast addresses, text fee, block size | 27 |
 | `dual_lwma_test.py` | Each kind of mining has its own difficulty, compared with a Python copy of the rule | 4 |
 | `stratum_test.py` | The built-in mining server for SHA-256 miners | 14 |
 | `wallet_test.py` | Fast addresses, text, key import, time lock and file stamp in the wallet | 17 |
 | `fork4444_test.py` | Block 5555 rules (first planned for block 4444), chain-split warning, node announcements | 50 |
+| `fork9999_test.py` | Block 9999 rules, and a node that updates after the fork (needs an older version as second argument) | 7 |
 | `wallet05_test.py` | Signed messages, escrow, inheritance, certificate check, payment request | 47 |
 
 `blk.py` and `fork_test_lib.py` are helpers.

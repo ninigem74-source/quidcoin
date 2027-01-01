@@ -2,7 +2,7 @@
 
 <a href="logo"><img src="logo/quidcoin-symbol.png" alt="Quidcoin symbol" width="120"></a>
 
-**Block 5555 has passed (25 December 2026).** Its new rules are live, and only version 0.4 or later follows the chain. If your node or wallet is older or stuck, install [Wallet 0.5](release-files/Quidcoin-Wallet-Setup.exe) or node 0.5 from [release-files](release-files). Your coins and keys stay. If a node is still stuck after that, start it once with `-reindex`. [What changed and why](#block-5555-update-hard-fork)
+**UPDATE before block 9999 (about 12 January 2027).** New rules start there. Install [Wallet 0.6](release-files/Quidcoin-Wallet-Setup.exe) or node 0.6 from [release-files](release-files) before that block. Version 0.6 also fixes security problems in the node itself, so please update now and don't wait for the block. Your coins and keys stay. [What changes and why](#block-9999-update-hard-fork)
 
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
@@ -21,7 +21,7 @@ Wanted, built and run by the community (web wallet with all real uses, browser m
 
 Files: programs for Windows x64, Linux x86_64 and Linux ARM64, the source code (build it yourself on macOS), and a short manual. Check every download against SHA256SUMS.txt.
 
-The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 5555 update).
+The first release's SHA256SUMS.txt (sha256 a85ca45dc5a7101e7c30e3c8c7e0be3b34c227c7f1b3fe9fff692236b1887c25) is recorded in the coinbase of block 81 (369c2bee48456fad80cbe7bd8500e5382684df642d7acd48138e3449b950a02e); an earlier one in block 75. The current SHA256SUMS.txt is newer (block 9999 update).
 
 ## New in Wallet 0.5: real-life uses
 
@@ -54,6 +54,34 @@ In Quidcoin Wallet 0.3 (Windows): **File > Quidcoin tools...** Step-by-step for 
 | **Mining addresses** | Mine each block to a new address of this wallet | Choose how many > Make and save the list > start the node with `-mineaddressfile=<list>` |
 
 Honest notes: text and timestamps cost a fee of 1/3 of the block reward per 10 KB (counted per 100 bytes, so about 0.07 QDC for a timestamp) and are public forever, so never save secrets. A time-locked payment is a signed file: until it is sent, the coins are still yours, and spending them another way cancels it. If 2 of the 3 vault keys are lost, the vault coins are lost. The 2-of-3 vault in the wallet window is new and lightly tested: try small amounts first. Back up your wallet and key files.
+
+## Block 9999 update (hard fork)
+
+In December 2026 several AI systems reviewed the code, and every claim was checked against the code. This update fixes what was real. Coins, keys, addresses, supply, rewards and block size did not change. How to update: `release-files/Quidcoin-Update-9999-Manual.txt`.
+
+New rules from block 9999:
+
+| Change | Why |
+|---|---|
+| **Long runs of one mining kind count without the other kind's older work**: from the 4th SHA-256 block in a row, and from the 7th RandomX block in a row | A strong miner with only one kind of mining should not be able to undo blocks alone. In our simulation with the new rule, such a miner failed every time, even with 1,000 times the honest speed. |
+| **A very late block never makes the next one harder than normal** | After a silence of days, the old formula could count the late block as much harder than it was. |
+| **Each kind of mining keeps its own difficulty, however long it was away** | The old search stopped after 20,000 blocks. After that, RandomX would have got the SHA-256 difficulty. |
+| **Text in the miner's own reward transaction counts in the 1 MB text limit** (first 1,000 bytes free) | A miner could put up to 2 MB of text in its own block. |
+
+Changes in the node itself (active as soon as you install 0.6):
+
+| Change | Why |
+|---|---|
+| **Headers must show real work before they are stored** | Stops strangers from filling a node with cheap headers. |
+| **No automatic switch, 6 or more blocks deep, to a chain that is weak in one kind of mining** (less than half of our own work there) | It protects updated nodes before block 9999 too. You can still press Switch. |
+| **Every block of a rival chain is checked for being late**, not only the first | A chain that was held back is easier to notice. |
+| **The Switch choice ends** when the switch is done, or after 24 hours | Before, it could switch the 100-block limit off until a restart. |
+| **Stored blocks are checked again after an update** | A node that updates late no longer stays on blocks that the new rules refuse. |
+| **Mining with too little memory gives a message** and does not crash | |
+
+More details and the remaining test will be published after block 9999, when everyone has had time to update.
+
+**What this does not solve:** Quidcoin is small. A miner who is far stronger on one kind of mining and also has a real share of the other can still undo recent blocks. For large payments, wait for more than 100 blocks (about 9 hours). More miners of both kinds make this harder.
 
 ## Block 5555 update (hard fork)
 

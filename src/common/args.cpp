@@ -851,6 +851,7 @@ const std::vector<std::string> TEST_OPTIONS_DOC{
     "emergency (regtest only: emergency difficulty rule from height 150; use with lwma)",
     "fork (regtest only: block-3000 update (dual mining, ML-DSA, text fee, 2 MB size) from height 200)",
     "fork4444 (regtest only: block-4444 update from height 800; use with fork)",
+    "fork9999 (regtest only: block-9999 update from height 900; use with fork and fork4444)",
     "mldsacanary (regtest only: the ML-DSA canary uses a known test key, seed 32 bytes of 0x01)",
 };
 

@@ -1,0 +1,63 @@
+QUIDCOIN 0.6 - UPDATE BEFORE BLOCK 9999
+=======================================
+Built with AI assistance. No guarantees.
+
+New rules start at block 9999, about 12 January 2027. Every node, wallet and
+miner needs version 0.6 before that block. An older node can end up on
+another chain. Version 0.6 also fixes security problems in the node itself,
+so update as soon as you can.
+
+What stays the same: 111,000,000 coins, the reward schedule, all coins, keys
+and addresses, fees, 2 MB blocks.
+
+
+1. UPDATE
+---------
+Wallet app: close it, then install Quidcoin-Wallet-Setup.exe over the old one.
+Your wallet and coins stay.
+
+Node only (Windows): stop the node, replace quidcoind.exe and
+quidcoin-cli.exe, start it again with the same command as before.
+
+Linux and phone: stop the node, replace quidcoind and quidcoin-cli, start it
+again with the same command.
+
+SHA-256 machines (stratum): nothing to change on the machine. Only the node
+it is connected to needs the update.
+
+The first start takes a little longer, because the node checks its stored
+blocks from 5555 on once more.
+
+
+2. IF YOU UPDATE AFTER BLOCK 9999
+---------------------------------
+Just install 0.6 and start it. It checks the blocks it stored with the old
+version. If some of them break the new rules, it leaves them by itself and
+follows the correct chain.
+
+
+3. WHAT IS NEW
+--------------
+From block 9999:
+- Long runs of one mining kind count without the other kind's older work:
+  from the 4th SHA-256 block in a row, and from the 7th RandomX block in a
+  row. So miners with only one kind cannot rewrite the chain.
+- A very late block never makes the next one harder than normal.
+- RandomX and SHA-256 each keep their own difficulty, however long one of
+  them was away.
+- Text in a miner's own reward transaction counts in the 1 MB text limit of
+  the block (the first 1,000 bytes are free).
+
+In the node, as soon as you install 0.6:
+- Headers must show real work before they are stored.
+- No automatic switch, 6 or more blocks deep, to a chain that has less than
+  half of our work in one kind of mining.
+- Every block of a rival chain is checked for being late.
+- The Switch choice ends when the switch is done, or after 24 hours.
+- Mining with too little memory gives a message and does not crash.
+
+
+4. LARGE PAYMENTS
+-----------------
+Quidcoin is a small network. Wait for 6 blocks on small payments and for more
+than 100 blocks (about 9 hours) on large ones.

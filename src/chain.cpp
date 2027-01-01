@@ -165,6 +165,20 @@ uint32_t DefaultAlgoBits(PowAlgo algo, const Consensus::Params& params)
     return algo == PowAlgo::SHA256D ? params.nShaStartBits : UintToArith256(params.powLimit).GetCompact();
 }
 
+//! Longest run of blocks of one mining lane after which the next block of that lane still borrows the other lane's work.
+constexpr int MaxRun(PowAlgo algo) { return algo == PowAlgo::SHA256D ? QUID_WORK_MAX_SHA_RUN : QUID_WORK_MAX_RANDOMX_RUN; }
+
+//! Number of blocks of one mining lane in a row ending at `from`, counted up to MaxRun(algo).
+int LaneRun(const CBlockIndex* from, PowAlgo algo, const Consensus::Params& params)
+{
+    int run{0};
+    while (from && run < MaxRun(algo) && GetPowAlgo(from->nVersion, from->nHeight, params) == algo) {
+        ++run;
+        from = from->pprev;
+    }
+    return run;
+}
+
 arith_uint256 GeometricProof(uint32_t own_bits, uint32_t other_bits)
 {
     return ArithSqrt(GetBitsProof(own_bits)) * ArithSqrt(GetBitsProof(other_bits));
@@ -181,12 +195,26 @@ uint32_t LatestAlgoBits(const CBlockIndex* from, PowAlgo algo, const Consensus::
 }
 } // namespace
 
+QuidLaneWork GetQuidLaneWork(const CBlockIndex* tip, const CBlockIndex* fork, const Consensus::Params& params)
+{
+    QuidLaneWork r;
+    for (const CBlockIndex* p = tip; p && p != fork; p = p->pprev) {
+        const int lane{int(GetPowAlgo(p->nVersion, p->nHeight, params))};
+        r.work[lane] += GetBitsProof(p->nBits);
+        ++r.blocks[lane];
+    }
+    return r;
+}
+
 arith_uint256 GetBlockProof(const CBlockIndex& block)
 {
     const Consensus::Params* params{g_quid_work_params};
     if (!params || block.nHeight < params->nQuidForkHeight) return GetBitsProof(block.nBits);
     const PowAlgo algo{GetPowAlgo(block.nVersion, block.nHeight, *params)};
     const PowAlgo other{algo == PowAlgo::SHA256D ? PowAlgo::RANDOMX : PowAlgo::SHA256D};
+    if (block.nHeight >= params->nQuid9999Height && LaneRun(block.pprev, algo, *params) >= MaxRun(algo)) {
+        return GeometricProof(block.nBits, UintToArith256(params->powLimit).GetCompact());
+    }
     return GeometricProof(block.nBits, LatestAlgoBits(block.pprev, other, *params));
 }
 
@@ -203,6 +231,7 @@ QuidWorkTracker::QuidWorkTracker(const CBlockIndex* start)
     if (!params || !start) return;
     for (int a = 0; a < 2; ++a) {
         const PowAlgo algo{PowAlgo(a)};
+        m_run[a] = LaneRun(start, algo, *params);
         const CBlockIndex* p{start};
         for (int steps = 0; p && steps < QUID_WORK_LOOKBACK; ++steps, p = p->pprev) {
             if (algo == PowAlgo::SHA256D && p->nHeight < params->nQuidForkHeight) break;
@@ -219,14 +248,28 @@ arith_uint256 QuidWorkTracker::Add(const CBlockHeader& header)
 {
     const Consensus::Params* params{g_quid_work_params};
     const int height{++m_height};
-    if (!params || height < params->nQuidForkHeight) return GetBitsProof(header.nBits);
+    if (!params) return GetBitsProof(header.nBits);
+    if (height < params->nQuidForkHeight) {
+        // Every block before the switch-over is RandomX: remember it, so a run of headers that
+        // crosses the switch-over gets the same work as the block index would give it.
+        m_last_bits[int(PowAlgo::RANDOMX)] = header.nBits;
+        m_last_height[int(PowAlgo::RANDOMX)] = height;
+        m_run[int(PowAlgo::RANDOMX)] = std::min(m_run[int(PowAlgo::RANDOMX)] + 1, MaxRun(PowAlgo::RANDOMX));
+        m_run[int(PowAlgo::SHA256D)] = 0;
+        return GetBitsProof(header.nBits);
+    }
     const PowAlgo algo{GetPowAlgo(header.nVersion, height, *params)};
     const int o{algo == PowAlgo::SHA256D ? 0 : 1};
     // Same lookback rule as LatestAlgoBits: the other algorithm's latest block counts only if it is
     // at most QUID_WORK_LOOKBACK blocks before this one.
     const bool have_other{m_last_height[o] >= 0 && height - m_last_height[o] <= QUID_WORK_LOOKBACK &&
                           !(PowAlgo(o) == PowAlgo::SHA256D && m_last_height[o] < params->nQuidForkHeight)};
-    const uint32_t other_bits{have_other ? m_last_bits[o] : DefaultAlgoBits(PowAlgo(o), *params)};
+    // Same block-9999 rule as GetBlockProof: a long run of one lane borrows no work from the other.
+    const bool long_run{height >= params->nQuid9999Height && m_run[int(algo)] >= MaxRun(algo)};
+    m_run[int(algo)] = std::min(m_run[int(algo)] + 1, MaxRun(algo));
+    m_run[o] = 0;
+    const uint32_t other_bits{long_run ? UintToArith256(params->powLimit).GetCompact() :
+                              have_other ? m_last_bits[o] : DefaultAlgoBits(PowAlgo(o), *params)};
     m_last_bits[int(algo)] = header.nBits;
     m_last_height[int(algo)] = height;
     return GeometricProof(header.nBits, other_bits);

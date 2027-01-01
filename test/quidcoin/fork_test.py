@@ -180,16 +180,22 @@ try:
     c4 = [c for c in n.rpc("getcanaryinfo") if c["name"].startswith("C4")]
     check("C4 canary listed (Fast address)", len(c4) == 1 and c4[0]["address"].startswith("qdrt1r"))
     c = n.rpc("getblock", n.rpc("getblockhash", hgt), 2)["tx"][0]; hgt += 1
-    raw = n.rpc("createrawtransaction", [{"txid": c["txid"], "vout": 0}], [{c4[0]["address"]: "1"}, {fast["address"]: str(c["vout"][0]["value"] - Decimal("1.001"))}])
+    ins, tot = [{"txid": c["txid"], "vout": 0}], c["vout"][0]["value"]
+    while tot < 600:
+        c = n.rpc("getblock", n.rpc("getblockhash", hgt), 2)["tx"][0]; hgt += 1
+        ins.append({"txid": c["txid"], "vout": 0}); tot += c["vout"][0]["value"]
+    raw = n.rpc("createrawtransaction", ins, [{c4[0]["address"]: "550"}, {fast["address"]: str(tot - Decimal("550.1"))}])
     s = n.rpc("pqsignrawtransaction", raw, [fast["privkey"]])
     t_fund = n.rpc("sendrawtransaction", s["hex"])
     n.rpc("generatetoaddress", 1, vault["address"])
     # spend the canary (needs the canary's private key: only possible here because it is a test key)
-    raw = n.rpc("createrawtransaction", [{"txid": t_fund, "vout": 0}], [{vault2["address"]: "0.999"}])
+    raw = n.rpc("createrawtransaction", [{"txid": t_fund, "vout": 0}], [{c4[0]["address"]: "500"}, {vault2["address"]: "49.99"}])
     s = n.rpc("pqsignrawtransaction", raw, ["01" * 32])
     check("test canary spend signed", s["complete"])
-    n.rpc("sendrawtransaction", s["hex"])
-    n.rpc("generatetoaddress", 1, vault["address"])
+    # 550 + 500 is above the limit of 1,000, but the 550 are spent by the same payment
+    t_sp = n.rpc("sendrawtransaction", s["hex"])
+    bh = n.rpc("generatetoaddress", 1, vault["address"])[0]
+    check("canary paying itself: accepted and mined", t_sp in n.rpc("getblock", bh)["tx"])
     # now: Fast -> Fast refused, Fast -> Vault fine, no new Fast coinbase
     c = n.rpc("getblock", n.rpc("getblockhash", hgt), 2)["tx"][0]; hgt += 1
     raw = n.rpc("createrawtransaction", [{"txid": c["txid"], "vout": 0}], [{fast2["address"]: str(c["vout"][0]["value"] - Decimal("0.001"))}])

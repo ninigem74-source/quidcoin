@@ -290,7 +290,7 @@ bool BlockAssembler::TestChunkTransactions(const std::vector<CTxMemPoolEntryRef>
         if (!IsFinalTx(tx.get().GetTx(), nHeight, m_lock_time_cutoff)) {
             return false;
         }
-        to_canary += CanaryOutputValue(tx.get().GetTx());
+        to_canary += CanaryOutputValue(tx.get().GetTx()) - WITH_LOCK(::cs_main, return CanaryInputValue(tx.get().GetTx(), m_chainstate.CoinsTip()));
         const int64_t t{QuidTextBytes(tx.get().GetTx())};
         // Quidcoin: a text transaction must pay the text fee for this block's height.
         if (tx.get().GetFee() < QuidTextFee(t, nHeight, params)) return false;
@@ -322,7 +322,7 @@ void BlockAssembler::AddToBlock(const CTxMemPoolEntry& entry)
     ++nBlockTx;
     nBlockSigOpsCost += entry.GetSigOpCost();
     nFees += entry.GetFee();
-    m_canary_in_block += CanaryOutputValue(entry.GetTx());
+    m_canary_in_block += CanaryOutputValue(entry.GetTx()) - WITH_LOCK(::cs_main, return CanaryInputValue(entry.GetTx(), m_chainstate.CoinsTip()));
     m_block_bytes += entry.GetTx().ComputeTotalSize();
     m_text_bytes += QuidTextBytes(entry.GetTx());
     m_text_fees += QuidTextFee(QuidTextBytes(entry.GetTx()), nHeight, chainparams.GetConsensus());

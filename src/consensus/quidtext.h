@@ -24,6 +24,11 @@ CAmount QuidBlockSubsidy(int height, const Consensus::Params& params);
 static constexpr int64_t QUID_TEXT_MAX_BYTES{1'000'000};
 static constexpr int64_t QUID_TEXT_FEE_UNIT_BYTES{10'000};
 int64_t QuidTextBytes(const CTransaction& tx);
+/** block-9999 update: OP_RETURN data in the block reward transaction counts in the per-block limit too, except its
+ *  first QUID_COINBASE_FREE_TEXT_BYTES bytes (room for the witness commitment and a fingerprint). It pays no fee.
+ *  Returns the bytes that count; 0 before the update and for other transactions. */
+static constexpr int64_t QUID_COINBASE_FREE_TEXT_BYTES{1'000};
+int64_t QuidCoinbaseTextBytes(const CTransaction& tx, int height, const Consensus::Params& params);
 /** block-5555 update (from Consensus::Params::nQuid4444Height):
  *  - data (text, timestamps, fingerprints, node announcements) pays the same rate in 100-byte steps;
  *  - the data fees of a block are shared out over the NEXT 10 blocks' miners (the includer gets none);

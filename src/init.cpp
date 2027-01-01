@@ -2164,6 +2164,11 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
     /// \anchor initload
     node.background_init_thread = std::thread(&util::TraceThread, "initload", [=, &chainman, &args, &kernel_notifications, &node] {
         ScheduleBatchPriority();
+        // Quidcoin: blocks stored by an older version must follow the current rules too.
+        if (!chainman.QuidRecheckStoredBlocks()) {
+            chainman.GetNotifications().fatalError(_("Failed to check the stored blocks against the current rules."));
+            return;
+        }
         // Import blocks and ActivateBestChain()
         ImportBlocks(chainman, vImportFiles);
         // An interrupted import may return without activating genesis. Wake

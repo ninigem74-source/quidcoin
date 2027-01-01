@@ -9,6 +9,7 @@
 #include <chain.h>
 #include <consensus/params.h>
 #include <net.h>
+#include <pow.h>
 #include <primitives/block.h>
 #include <uint256.h>
 #include <util/bitdeque.h>
@@ -146,7 +147,10 @@ public:
      */
     HeadersSyncState(NodeId id, const Consensus::Params& consensus_params,
                      const HeadersSyncParams& params, const CBlockIndex& chain_start,
-                     const arith_uint256& minimum_required_work);
+                     const arith_uint256& minimum_required_work, bool check_pow = true);
+
+    /** Quidcoin: the peer sent a header whose proof of work is wrong. */
+    bool HasBadPow() const { return m_bad_pow; }
 
     /** Result data structure for ProcessNextHeaders. */
     struct ProcessingResult {
@@ -251,6 +255,10 @@ private:
 
     /** Quidcoin: geometric-mean work of the presync / redownload header runs. */
     QuidWorkTracker m_presync_work;
+    /** Quidcoin: proof-of-work checks during presync (off only in unit tests that use fake headers). */
+    const bool m_check_pow;
+    QuidHeaderPowChecker m_pow_checker;
+    bool m_bad_pow{false};
     QuidWorkTracker m_redownload_work;
 
     /** Store the latest header received while in PRESYNC (initialized to m_chain_start) */

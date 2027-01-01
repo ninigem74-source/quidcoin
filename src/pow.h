@@ -6,15 +6,19 @@
 #ifndef BITCOIN_POW_H
 #define BITCOIN_POW_H
 
+#include <arith_uint256.h>
 #include <consensus/params.h>
+#include <random.h>
+#include <uint256.h>
 
 #include <atomic>
 #include <cstdint>
+#include <map>
+#include <optional>
+#include <span>
 
 class CBlockHeader;
 class CBlockIndex;
-class uint256;
-class arith_uint256;
 
 /**
  * Convert nBits value to target.
@@ -54,6 +58,34 @@ uint256 GetRandomXPowHashFast(const CBlockHeader& header, const uint256& seed);
 bool RandomXMine(CBlockHeader& header, const uint256& seed, const Consensus::Params& params, int threads,
                  uint32_t nonce_start, uint32_t tries_per_thread, const std::atomic<bool>& stop, uint64_t& hashes_done);
 bool CheckRandomXProofOfWork(const CBlockHeader& header, const CBlockIndex* pindexPrev, const Consensus::Params& params);
+/**
+ * Quidcoin: checks proof of work in a run of headers that is not in the block index yet, so that fake
+ * headers cannot claim work nobody did (node-local anti-spam, not a consensus rule).
+ * SHA-256d headers are always checked. RandomX is slow, so a RandomX header is checked when its target is
+ * less than half of the hardest one checked so far, and otherwise at random: the chance is proportional to
+ * the work it claims, about QUID_POW_SAMPLES checks in total by the time needed_work is reached.
+ * A run in which a share f of the needed work is fake gets through with a chance of about e^(-64 f).
+ */
+class QuidHeaderPowChecker
+{
+public:
+    QuidHeaderPowChecker(const CBlockIndex& start, const arith_uint256& needed_work, const Consensus::Params& params);
+    /** Next header in order, with the chain work it claims. False = its proof of work is wrong. */
+    bool Check(const CBlockHeader& header, const arith_uint256& work);
+private:
+    static constexpr double QUID_POW_SAMPLES{64};
+    const CBlockIndex& m_start;
+    const Consensus::Params& m_params;
+    int64_t m_height;
+    double m_needed;
+    arith_uint256 m_hardest;
+    std::map<int64_t, uint256> m_seeds; //!< hashes of possible RandomX seed blocks inside the run
+    FastRandomContext m_rng;
+};
+/** Check a run of headers on top of `start`: every nBits must follow the difficulty rule, and the proof of
+ *  work must pass QuidHeaderPowChecker. Slow (RandomX), so call it without holding cs_main. */
+bool QuidCheckHeadersClaim(const CBlockIndex& start, std::span<const CBlockHeader> headers, const arith_uint256& needed_work, const Consensus::Params& params);
+
 /** Cheap context-free check: nBits is a valid target not easier than powLimit. */
 bool CheckProofOfWorkTarget(unsigned int nBits, const Consensus::Params& params);
 

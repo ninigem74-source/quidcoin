@@ -105,7 +105,17 @@ extern std::atomic<int64_t> g_max_reorg_depth;
  *  switches to it. This makes a secretly mined chain much harder to use. Set with -latepenalty. */
 static constexpr bool DEFAULT_LATE_PENALTY{true};
 static constexpr int64_t LATE_BLOCK_GRACE_SECONDS{120};
+/** The same test for each later block of the branch, compared with our block at the same height, so that one
+ *  early header does not hide a secret chain. More room here: honest branches can lag by a few blocks. */
+static constexpr int64_t LATE_BLOCK_LAG_SECONDS{30 * 60};
 extern std::atomic<bool> g_late_penalty;
+
+/** Quidcoin (node-local): a branch that undoes at least this many blocks must have, in each mining lane
+ *  (RandomX and SHA-256d) where we have 2 or more blocks since the fork, at least half of our own-lane work.
+ *  So a big miner of only one kind cannot undo blocks alone. Otherwise the branch is set aside (see Switch). */
+static constexpr int64_t QUID_LANE_CHECK_DEPTH{6};
+/** Quidcoin: a chosen switch (switchchain) that has not finished after this time is forgotten. */
+static constexpr int64_t QUID_SWITCH_EXPIRY_SECONDS{24 * 60 * 60};
 
 /** Quidcoin chain split (node-local): a better-work chain this node set aside. The user is warned and offered
  *  a Switch button only when it has at least QUID_SWITCH_WORK_RATIO times our work since the fork AND has
@@ -141,6 +151,8 @@ bool IsBuiltinCanaryScript(const CScript& script);
 CAmount QuidcoinCanaryTotal(Chainstate& chainstate) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 /** Value paid to the built-in canaries by these outputs. */
 CAmount CanaryOutputValue(const CTransaction& tx);
+/** Quidcoin: value of the canary coins that a transaction spends (coins that `view` does not have count as 0). */
+CAmount CanaryInputValue(const CTransaction& tx, const CCoinsViewCache& view);
 /** Quidcoin block-3000 update: text (OP_RETURN data) rules.
  *  Text = all OP_RETURN outputs of a (non-coinbase) transaction, counted as their full script size.
  *  Fee: 1/3 of the block reward for each started 10,000 bytes, paid by the transaction and passed on to the
@@ -1351,6 +1363,11 @@ public:
      * @returns     If the block was processed, independently of block validity
      */
     bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block, bool force_processing, bool min_pow_checked, bool* new_block) LOCKS_EXCLUDED(cs_main);
+
+    /** Quidcoin: check the blocks that an older version stored against the current rules. Without this, a node
+     *  that updates after a fork height would stay on blocks that the new rules reject. Called once at startup,
+     *  before blocks are connected. Returns false only on a system error. */
+    bool QuidRecheckStoredBlocks() LOCKS_EXCLUDED(cs_main);
 
     /**
      * Process incoming block headers.

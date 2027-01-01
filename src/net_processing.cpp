@@ -2959,6 +2959,7 @@ bool PeerManagerImpl::IsContinuationOfLowWorkHeadersSync(Peer& peer, CNode& pfro
 {
     if (peer.m_headers_sync) {
         auto result = peer.m_headers_sync->ProcessNextHeaders(headers, headers.size() == m_opts.max_headers_result);
+        if (peer.m_headers_sync->HasBadPow()) Misbehaving(peer, "header without the proof of work it claims");
         // If it is a valid continuation, we should treat the existing getheaders request as responded to.
         if (result.success) peer.m_last_getheaders_timestamp = {};
         if (result.request_more) {
@@ -3087,6 +3088,16 @@ bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlo
 
         // The peer has not yet given us a chain that meets our work threshold,
         // so we want to prevent further processing of the headers in any case.
+        headers = {};
+        return true;
+    }
+
+    // Quidcoin: the headers start below the threshold and pass it only with the work they claim. A claim
+    // costs nothing, so check it before any of these headers is stored. Headers near our tip start above
+    // the threshold and skip this.
+    if (chain_start_header.nChainWork < minimum_chain_work &&
+        !QuidCheckHeadersClaim(chain_start_header, headers, minimum_chain_work - chain_start_header.nChainWork, m_chainparams.GetConsensus())) {
+        Misbehaving(peer, "headers without the proof of work they claim");
         headers = {};
         return true;
     }

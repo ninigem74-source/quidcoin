@@ -129,6 +129,7 @@ public:
         consensus.nEmergencyDiffHeight = 1'400;        // emergency difficulty rule (hard fork) starts at block 1,400
         consensus.nQuidForkHeight = 3'000;             // block-3000 update (hard fork): dual mining, Fast addresses, text fee, 2 MB
         consensus.nQuid4444Height = 5'555;             // block-5555 update (named 4444 in code) (hard fork): data fee steps + spread, size fee, shared sigs, max 3 SHA in a row
+        consensus.nQuid9999Height = 9'999;             // block-9999 update (hard fork): long runs of one mining kind borrow no work from the other, late-block difficulty fix, reward text in the 1 MB limit
         consensus.nShaStartBits = 0x1a7fffff;          // first SHA-256d block: ~1 TH/s for 10 minutes (one Bitaxe); LWMA adjusts from there
         consensus.BIP34Height = 1;
         consensus.BIP34Hash = uint256();
@@ -588,6 +589,7 @@ public:
         if (opts.emergency) consensus.nEmergencyDiffHeight = 150; // test option -test=emergency
         if (opts.fork) consensus.nQuidForkHeight = 200; // test option -test=fork
         if (opts.fork4444) consensus.nQuid4444Height = 800; // test option -test=fork4444 (use with -test=fork)
+        if (opts.fork9999) consensus.nQuid9999Height = 900; // test option -test=fork9999 (use with the two above)
         consensus.fMLDSACanaryTestKey = opts.mldsacanary;
         consensus.nShaStartBits = 0x207fffff;
 

@@ -7,6 +7,8 @@
 #include <primitives/transaction.h>
 #include <script/script.h>
 
+#include <algorithm>
+
 CAmount QuidBlockSubsidy(int nHeight, const Consensus::Params& consensusParams)
 {
     // Quidcoin emission: start at 37,000,000 / 1,750,000 QDC per block, then every
@@ -34,6 +36,16 @@ int64_t QuidTextBytes(const CTransaction& tx)
         if (!out.scriptPubKey.empty() && out.scriptPubKey[0] == OP_RETURN) n += out.scriptPubKey.size();
     }
     return n;
+}
+
+int64_t QuidCoinbaseTextBytes(const CTransaction& tx, int height, const Consensus::Params& params)
+{
+    if (!tx.IsCoinBase() || height < params.nQuid9999Height) return 0;
+    int64_t n{0};
+    for (const CTxOut& out : tx.vout) {
+        if (!out.scriptPubKey.empty() && out.scriptPubKey[0] == OP_RETURN) n += out.scriptPubKey.size();
+    }
+    return std::max<int64_t>(0, n - QUID_COINBASE_FREE_TEXT_BYTES);
 }
 
 CAmount QuidTextFee(int64_t text_bytes, int height, const Consensus::Params& params)

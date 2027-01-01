@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -101,7 +102,10 @@ AlgoWindow CollectAlgoWindow(const CBlockIndex* from, PowAlgo algo, size_t want,
 {
     AlgoWindow w;
     const CBlockIndex* p{from};
-    for (int steps = 0; p && steps < 20'000 && w.blocks.size() < want; ++steps, p = p->pprev) {
+    // Before the block-9999 update the search stopped after 20,000 blocks: an algorithm that was away longer lost
+    // its difficulty. Now it goes back as far as needed.
+    const bool limited{from && from->nHeight + 1 < params.nQuid9999Height};
+    for (int steps = 0; p && (!limited || steps < 20'000) && w.blocks.size() < want; ++steps, p = p->pprev) {
         if (algo == PowAlgo::SHA256D && p->nHeight < params.nQuidForkHeight) {
             w.base_time = p->GetBlockTime(); // block just before the switch-over
             w.have_base = true;
@@ -161,6 +165,10 @@ unsigned int DualAlgoNextWorkRequired(const CBlockIndex* pindexLast, const CBloc
     arith_uint256 sum_target;
     int64_t sum_weighted_solvetimes = 0;
     int64_t prev_raw_time{previous_timestamp};
+    // Block-9999 update: very late blocks that reached the easiest target (see below).
+    const bool clamp_fix{height >= params.nQuid9999Height};
+    const uint32_t easiest_bits{pow_limit.GetCompact()};
+    std::vector<arith_uint256> clamped;
     for (int64_t j = 1; j <= N; ++j) {
         const CBlockIndex* block{w.blocks[N - j]};
         const int64_t raw_prev_time{prev_raw_time};
@@ -180,7 +188,19 @@ unsigned int DualAlgoNextWorkRequired(const CBlockIndex* pindexLast, const CBloc
             steps = EmergencySteps(block, block->GetBlockTime(), params);
         }
         if (steps > 2) target >>= (steps - 2);
+        if (clamp_fix && steps > 2 && block->nBits == easiest_bits) {
+            clamped.push_back(target);
+            continue;
+        }
         sum_target += target / (k * N);
+    }
+    if (!clamped.empty()) {
+        // The easiest target is a floor, so a block that reached it was eased by fewer steps than it waited, and
+        // taking all its steps back would count it as much harder than normal (even impossibly hard). It counts
+        // as at least as easy as the average of the window's other blocks (the easiest target if there are none).
+        const int64_t others{N - int64_t(clamped.size())};
+        const arith_uint256 average{others > 0 ? sum_target / others : pow_limit / (k * N)};
+        for (const arith_uint256& target : clamped) sum_target += std::max<arith_uint256>(target / (k * N), average);
     }
     arith_uint256 next_target = sum_target * sum_weighted_solvetimes;
     if (next_target > pow_limit) next_target = pow_limit;
@@ -469,6 +489,55 @@ bool CheckRandomXProofOfWork(const CBlockHeader& header, const CBlockIndex* pind
     return CheckProofOfWorkImpl(GetRandomXPowHash(header, GetRandomXSeedHash(pindexPrev)), header.nBits, params);
 }
 
+QuidHeaderPowChecker::QuidHeaderPowChecker(const CBlockIndex& start, const arith_uint256& needed_work, const Consensus::Params& params)
+    : m_start{start}, m_params{params}, m_height{start.nHeight}, m_needed{needed_work.getdouble()},
+      m_hardest{UintToArith256(params.powLimit)}
+{
+}
+
+bool QuidHeaderPowChecker::Check(const CBlockHeader& header, const arith_uint256& work)
+{
+    const int64_t height{++m_height};
+    const uint256 hash{header.GetHash()};
+    if (height % RANDOMX_SEED_EPOCH == 0) m_seeds[height] = hash;
+    if (EnableFuzzDeterminism()) return true;
+    const auto target{DeriveTarget(header.nBits, m_params.powLimit)};
+    if (!target) return false;
+    if (GetPowAlgo(header.nVersion, height, m_params) == PowAlgo::SHA256D) return UintToArith256(hash) <= *target;
+
+    const bool harder{*target < (m_hardest >> 1)};
+    if (!harder && m_needed > 0 && m_rng.rand64() * 0x1p-64 * m_needed >= work.getdouble() * QUID_POW_SAMPLES) return true;
+    const int64_t seed_height{GetRandomXSeedHeight(height)};
+    uint256 seed;
+    if (seed_height <= m_start.nHeight) {
+        seed = m_start.GetAncestor(seed_height)->GetBlockHash();
+    } else {
+        seed = m_seeds.at(seed_height);
+        m_seeds.erase(m_seeds.begin(), m_seeds.find(seed_height)); // older ones are not needed again
+    }
+    if (!CheckProofOfWorkImpl(GetRandomXPowHash(header, seed), header.nBits, m_params)) return false;
+    if (*target < m_hardest) m_hardest = *target;
+    return true;
+}
+
+bool QuidCheckHeadersClaim(const CBlockIndex& start, std::span<const CBlockHeader> headers, const arith_uint256& needed_work, const Consensus::Params& params)
+{
+    // Temporary chain on top of `start`, only for the difficulty rule. All cheap checks come first.
+    std::deque<CBlockIndex> chain; // the entries point to each other: they must not move
+    const CBlockIndex* prev{&start};
+    for (const CBlockHeader& h : headers) {
+        if (h.nBits != GetNextWorkRequired(prev, &h, params)) return false;
+        CBlockIndex& index{chain.emplace_back(h)};
+        index.nHeight = prev->nHeight + 1;
+        index.pprev = const_cast<CBlockIndex*>(prev);
+        index.BuildSkip();
+        prev = &index;
+    }
+    QuidHeaderPowChecker checker{start, needed_work, params};
+    QuidWorkTracker tracker{&start};
+    return std::ranges::all_of(headers, [&](const CBlockHeader& h) { return checker.Check(h, tracker.Add(h)); });
+}
+
 namespace {
 //! Mining state: one 2 GiB dataset shared by all mining threads, one VM per thread.
 std::mutex g_randomx_fast_mutex;
@@ -487,16 +556,19 @@ bool EnsureFastDataset(const uint256& seed, size_t vms)
         g_fast_cache = randomx_alloc_cache(g_fast_flags);
         if (!g_fast_cache) { g_fast_flags = RANDOMX_FLAG_DEFAULT; g_fast_cache = randomx_alloc_cache(g_fast_flags); }
         if (!g_fast_cache) return false;
+    }
+    // Checked on its own: if this failed before (not enough memory), the cache above already exists.
+    if (!g_fast_dataset) {
         g_fast_dataset = randomx_alloc_dataset(RANDOMX_FLAG_DEFAULT);
         if (!g_fast_dataset) return false;
     }
     if (!g_fast_ready || g_fast_seed != seed) {
         randomx_init_cache(g_fast_cache, seed.data(), seed.size());
-        const unsigned long items{randomx_dataset_item_count()};
+        const uint64_t items{randomx_dataset_item_count()}; // 64-bit: unsigned long has 32 bits on Windows
         const unsigned threads{std::max(1u, std::thread::hardware_concurrency())};
         std::vector<std::thread> workers;
         for (unsigned t = 0; t < threads; ++t) {
-            const unsigned long start{items * t / threads}, end{items * (t + 1) / threads};
+            const auto start{static_cast<unsigned long>(items * t / threads)}, end{static_cast<unsigned long>(items * (t + 1) / threads)};
             workers.emplace_back([start, end] { randomx_init_dataset(g_fast_dataset, g_fast_cache, start, end - start); });
         }
         for (auto& w : workers) w.join();

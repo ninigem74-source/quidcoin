@@ -81,6 +81,10 @@ enum BlockStatus : uint32_t {
 
     BLOCK_OPT_WITNESS        =   128, //!< block data in blk*.dat was received with a witness-enforcing client
 
+    //! Quidcoin: this block was checked by a version that knows the block-9999 rules. Blocks from block 5555 on
+    //! without it are checked again at startup (see QuidRecheckStoredBlocks). A later fork needs a new flag.
+    BLOCK_QUID_RULES_9999    =  1024,
+
     BLOCK_MLDSA_BROKEN       =   512, //!< Quidcoin: this block or one before it spent the ML-DSA canary (ML-DSA is broken)
     BLOCK_STATUS_RESERVED    =   256, //!< Unused flag that was previously set on assumeutxo snapshot blocks and their
                                       //!< ancestors before they were validated, and unset when they were validated.
@@ -302,6 +306,13 @@ protected:
 /** Compute how much work an nBits value corresponds to. */
 arith_uint256 GetBitsProof(uint32_t bits);
 
+/** Quidcoin block-9999 update: a SHA-256d block with this many SHA-256d blocks right before it borrows no RandomX
+ *  work. The max-3-in-a-row rule allows such a block only when no RandomX block came for 2 hours. */
+static constexpr int QUID_WORK_MAX_SHA_RUN{3};
+/** The same for RandomX. Longer, because RandomX runs have no limit and 4 to 6 in a row are normal; more than 6 is
+ *  rare for honest miners (about 1 block in 100), but all that a RandomX-only attacker can make. */
+static constexpr int QUID_WORK_MAX_RANDOMX_RUN{6};
+
 /** Quidcoin: consensus parameters used by GetBlockProof (set when a ChainstateManager is made).
  *  Null = plain Bitcoin work (only in unit tests that build block indexes by hand). */
 extern const Consensus::Params* g_quid_work_params;
@@ -318,6 +329,14 @@ arith_uint256 GetBlockProof(const CBlockIndex& block);
 /** Work of a header that would come right after prev (same rule as above). */
 arith_uint256 GetBlockProof(const CBlockHeader& header, const CBlockIndex* prev);
 
+/** Quidcoin: own work and number of blocks of each mining lane (index = PowAlgo) after `fork` up to `tip`.
+ *  Own work = the block's own difficulty only, without the other lane's part. */
+struct QuidLaneWork {
+    arith_uint256 work[2];
+    int blocks[2]{0, 0};
+};
+QuidLaneWork GetQuidLaneWork(const CBlockIndex* tip, const CBlockIndex* fork, const Consensus::Params& params);
+
 /** Quidcoin geometric-mean work tracker for a run of headers without block index entries
  *  (headers sync, anti-DoS checks). Start it from the block index entry the headers build on. */
 class QuidWorkTracker
@@ -330,6 +349,7 @@ private:
     int m_height{-1};
     uint32_t m_last_bits[2]{0, 0};
     int m_last_height[2]{-1, -1};
+    int m_run[2]{0, 0}; //!< blocks of each lane in a row right before the next header (counted up to the lane's limit)
 };
 
 /** Return the time it would take to redo the work difference between from and to, assuming the current hashrate corresponds to the difficulty at tip, in seconds. */

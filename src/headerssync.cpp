@@ -18,7 +18,8 @@ HeadersSyncState::HeadersSyncState(NodeId id,
                                    const Consensus::Params& consensus_params,
                                    const HeadersSyncParams& params,
                                    const CBlockIndex& chain_start,
-                                   const arith_uint256& minimum_required_work)
+                                   const arith_uint256& minimum_required_work,
+                                   bool check_pow)
     : m_commit_offset((assert(params.commitment_period > 0), // HeadersSyncParams field must be initialized to non-zero.
                        FastRandomContext().randrange(params.commitment_period))),
       m_id(id),
@@ -28,6 +29,8 @@ HeadersSyncState::HeadersSyncState(NodeId id,
       m_minimum_required_work(minimum_required_work),
       m_current_chain_work(chain_start.nChainWork),
       m_presync_work(&chain_start),
+      m_check_pow(check_pow),
+      m_pow_checker(chain_start, minimum_required_work > chain_start.nChainWork ? minimum_required_work - chain_start.nChainWork : arith_uint256{}, consensus_params),
       m_redownload_work(&chain_start),
       m_last_header_received(m_chain_start.GetBlockHeader()),
       m_current_height(chain_start.nHeight)
@@ -216,7 +219,13 @@ bool HeadersSyncState::ValidateAndProcessSingleHeader(const CBlockHeader& curren
         }
     }
 
-    m_current_chain_work += m_presync_work.Add(current);
+    const arith_uint256 work{m_presync_work.Add(current)};
+    if (m_check_pow && !m_pow_checker.Check(current, work)) {
+        LogDebug(BCLog::NET, "Initial headers sync aborted with peer=%d: wrong proof of work at height=%i (presync phase)\n", m_id, next_height);
+        m_bad_pow = true;
+        return false;
+    }
+    m_current_chain_work += work;
     m_last_header_received = current;
     m_current_height = next_height;
 
