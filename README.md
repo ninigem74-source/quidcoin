@@ -4,6 +4,21 @@
 
 **UPDATE before block 9999 (about 12 January 2027).** New rules start there. Install [Wallet 0.6](release-files/Quidcoin-Wallet-Setup.exe) or node 0.6 from [release-files](release-files) before that block. Version 0.6 also fixes security problems in the node itself, so please update now and don't wait for the block. Your coins and keys stay. [What changes and why](#block-9999-update-hard-fork)
 
+## Download version 0.6
+
+Choose one. You don't need both.
+
+| | For whom | Download |
+|---|---|---|
+| **Wallet** (a window, with its own node and Tor inside) | Most people on Windows | [Quidcoin-Wallet-Setup.exe](https://github.com/ninigem74-source/quidcoin/raw/main/release-files/Quidcoin-Wallet-Setup.exe) |
+| **Node alone, Windows** (no window, commands only) | Miners and node runners | [Quidcoin-windows-x64.zip](https://github.com/ninigem74-source/quidcoin/raw/main/release-files/Quidcoin-windows-x64.zip) |
+| **Node alone, Linux** | Servers and PCs | [Quidcoin-linux-x86_64.tar.gz](https://github.com/ninigem74-source/quidcoin/raw/main/release-files/Quidcoin-linux-x86_64.tar.gz) |
+| **Node alone, ARM64** | Phones (Termux with Debian) and small boards | [Quidcoin-linux-aarch64.tar.gz](https://github.com/ninigem74-source/quidcoin/raw/main/release-files/Quidcoin-linux-aarch64.tar.gz) |
+
+Check your download against [SHA256SUMS.txt](release-files/SHA256SUMS.txt). Source code: [quidcoin-source.zip](https://github.com/ninigem74-source/quidcoin/raw/main/release-files/quidcoin-source.zip).
+
+## About
+
 A peer-to-peer proof-of-work coin, based on Bitcoin Core. Experimental software, built with AI assistance. Not audited. No guarantees.
 
 Whitepaper: [WHITEPAPER.md](WHITEPAPER.md)
