@@ -1,0 +1,26 @@
+QUIDCOIN UPDATE NOTICE: VERSION 0.6.2 (2 January 2027)
+
+The latest version is 0.6.2. It is not a fork. The block rules are the same as in version 0.6 (see the notice in block 7395).
+
+Why: a tester found that a new node could get stuck on a false chain that it met before the real one. Nodes that were already synced were not affected. Version 0.6.2 fixes this.
+
+What we did:
+1. A new node does not count a chain as synced until it has at least the work that the real chain had at block 7500.
+2. The 100-block limit now counts only blocks that the node saw arrive live. So a new node can still move to the real chain.
+3. The mining server cleans up after miners that disconnect, and the node keeps running if it cannot take another miner.
+4. Since 0.6.1, a mining pool can also get SHA-256 work from the node.
+
+Who should update:
+New users: choose 0.6.2.
+On 0.6 or 0.6.1: you are ready for block 9999. Updating is a good choice, mainly if miners connect to your node.
+On 0.5 or older: update before block 9999, around 12 January 2027. An older node can end up on another chain.
+
+Good to know: after the update, a node needs about 8 hours online before the 100-block limit works fully again. For a large payment, wait for more than 100 blocks.
+
+Thank you to dramallama, who found the problem and told us in private first, and to everyone who tested.
+
+Fingerprints (SHA-256) of the 0.6.2 files:
+c76086852b017a736c3e2bb2fcd16a30c7bf0e205b4899842297de65b2ec61bf (Quidcoin-Wallet-Setup.exe)
+eab0948ff82f5fa4bdb966da5ed87c5352216495aa561a284df355d23ad65ffc (SHA256SUMS.txt, the list of all files)
+
+Nobody can force this update. You choose which program you run.

@@ -6,7 +6,9 @@ To check one yourself, read it from your own node with `quidcoin-cli readdata TR
 
 Text 8, "Verify it yourself", holds the fingerprints of texts 1 to 7, of the extra text and of the program files. The extra text, "The details", is saved after text 8, for people who want details.
 
-The update notice was saved on 1 January 2027. It tells everyone to install version 0.6 before block 9999 and holds the fingerprints of the 0.6 program files.
+The first update notice was saved on 1 January 2027. It tells everyone to install version 0.6 before block 9999 and holds the fingerprints of the 0.6 program files.
+
+The second update notice was saved on 2 January 2027. It tells what version 0.6.2 fixes and who should update, and it holds the fingerprints of the 0.6.2 program files.
 
 | Text | Block | Transaction | SHA-256 of the text |
 |---|---|---|---|
@@ -20,3 +22,4 @@ The update notice was saved on 1 January 2027. It tells everyone to install vers
 | [8-VERIFY-IT-YOURSELF](8-VERIFY-IT-YOURSELF.txt) | 5578 | `298c801f8710c2379f3ddc58ff008803d9a0364cf1d87e9e67940634f8a11bf3` | `dec7497be4d1564e89cca551529ba05be8037f2560af72d2d261782064566c09` |
 | [EXTRA-THE-DETAILS](EXTRA-THE-DETAILS.txt) | 5578 | `b21b00f29b1cc46b19105f831e82383850ad9c714f6e93d91e9d5c705f99cdf3` | `c9be7c9497268995e2f195943022939e6d9049bf1be8af71531aa4f059903f37` |
 | [UPDATE-NOTICE-0.6](UPDATE-NOTICE-0.6.txt) | 7395 | `a0bcd3d098378f13758b5f647d168b2a07a5509084884012027f956c44b54e83` | `f380b5a2bd077aff3218d3d6516543bd980b970556847aa684ba6477f203c596` |
+| [UPDATE-NOTICE-0.6.2](UPDATE-NOTICE-0.6.2.txt) | 7748 | `e2c52f29b9bf404e898786ab41c0f93eb6749736caf0944ebcf8e637592d9e73` | `7facad357d4e684207a5ba0b06665d3b325c798eede226655faf8b6af76b24d8` |

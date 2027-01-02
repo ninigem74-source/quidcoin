@@ -16,6 +16,8 @@ This notice is also saved in the chain itself, in block 7395: [QUIDCOIN UPDATE N
 
 After the update, a node needs about 8 hours online before the 100-block limit works fully again. Blocks that it missed while offline are not covered by that limit.
 
+This is also saved in the chain itself, in block 7748: [QUIDCOIN UPDATE NOTICE: VERSION 0.6.2](chain-texts/UPDATE-NOTICE-0.6.2.txt), with the fingerprints of the 0.6.2 files. [See it in the explorer](https://ninigem74-source.github.io/quidcoin-explorer/block-7748.html#tx-e2c52f29b9bf404e898786ab41c0f93eb6749736caf0944ebcf8e637592d9e73)
+
 The fingerprints in block 7395 are those of the first 0.6 files. Those files stay [here](https://github.com/ninigem74-source/quidcoin/tree/f58a9f1/release-files).
 
 ## Download version 0.6.2
