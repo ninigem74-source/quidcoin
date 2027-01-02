@@ -113,6 +113,7 @@ static const std::vector<std::pair<std::string, const char*>> BITCOIN_ONLY_TESTS
     {"validation_chainstate_tests/connect_tip_does_not_cache_inputs_on_failed_connect", OLD_OUTPUTS},
     {"validation_chainstatemanager_tests/chainstatemanager_activate_snapshot", BITCOIN_DATA},
     {"validation_chainstatemanager_tests/chainstatemanager_ibd_exit_after_loading_blocks", BITCOIN_DATA},
+    {"validation_chainstatemanager_tests/chainstatemanager_loadblockindex", BITCOIN_DATA},
     {"validation_chainstatemanager_tests/chainstatemanager_snapshot_completion", BITCOIN_DATA},
     {"validation_chainstatemanager_tests/chainstatemanager_snapshot_completion_hash_mismatch", BITCOIN_DATA},
     {"validation_chainstatemanager_tests/chainstatemanager_snapshot_init", BITCOIN_DATA},

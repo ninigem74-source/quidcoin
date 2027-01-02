@@ -3133,6 +3133,8 @@ struct ConnectedBlock {
     std::shared_ptr<const CBlock> pblock;
 };
 
+static void NoteLiveBlock(kernel::BlockTreeDB* db, const CBlockIndex& block) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+
 /**
  * Connect a new block to m_chain. block_to_connect is either nullptr or a pointer to a CBlock
  * corresponding to pindexNew, to bypass loading it again from disk.
@@ -3215,6 +3217,7 @@ bool Chainstate::ConnectTip(
     }
     // Update m_chain & related variables.
     m_chain.SetTip(*pindexNew);
+    NoteLiveBlock(m_blockman.m_block_tree_db.get(), *pindexNew);
     m_chainman.UpdateIBDStatus();
     // Not fired while IBD is active. removeForBlock() above still runs.
     if (m_mempool && m_chainman.m_options.signals && !m_chainman.IsInitialBlockDownload()) {
@@ -3278,6 +3281,47 @@ static int64_t FirstSeen(const CBlockIndex* p) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
 {
     auto it{g_first_seen.find(p)};
     return it == g_first_seen.end() ? 0 : it->second;
+}
+
+//! Quidcoin: recent blocks of our chain that arrived live (see QUID_LIVE_BLOCK_SECONDS), by height % QUID_LIVE_SLOTS:
+//! hash and time. Also kept in the block index database, so a restart does not forget them.
+static std::array<std::pair<uint256, int64_t>, QUID_LIVE_SLOTS> g_live_blocks GUARDED_BY(cs_main);
+static void NoteLiveBlock(kernel::BlockTreeDB* db, const CBlockIndex& block) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+{
+    const int64_t now{TicksSinceEpoch<std::chrono::seconds>(NodeClock::now())};
+    if (now - block.GetBlockTime() > QUID_LIVE_BLOCK_SECONDS) return;
+    const int slot{block.nHeight % QUID_LIVE_SLOTS};
+    if (g_live_blocks[slot].first == block.GetBlockHash()) return;
+    g_live_blocks[slot] = {block.GetBlockHash(), now};
+    if (db) db->WriteQuidLive(slot, g_live_blocks[slot]);
+}
+static void LoadLiveBlocks(kernel::BlockTreeDB* db) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+{
+    g_live_blocks.fill({});
+    if (!db) return;
+    for (int slot = 0; slot < QUID_LIVE_SLOTS; ++slot) {
+        if (!db->ReadQuidLive(slot, g_live_blocks[slot])) g_live_blocks[slot] = {};
+    }
+}
+//! When this block arrived live, or 0 if it did not.
+static int64_t LiveSince(const CBlockIndex* p) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+{
+    const auto& [hash, time]{g_live_blocks[p->nHeight % QUID_LIVE_SLOTS]};
+    return hash == p->GetBlockHash() ? time : 0;
+}
+//! How many blocks of our chain above `fork` count for the chain-switch limits.
+static int64_t LiveDepth(const CChain& chain, const CBlockIndex* fork) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+{
+    int64_t count{0}, oldest{0};
+    int steps{0};
+    for (const CBlockIndex* p = chain.Tip(); p && p != fork && steps < QUID_LIVE_SLOTS; p = p->pprev, ++steps) {
+        if (const int64_t since{LiveSince(p)}) {
+            ++count;
+            oldest = oldest ? std::min(oldest, since) : since;
+        }
+    }
+    const int64_t now{TicksSinceEpoch<std::chrono::seconds>(NodeClock::now())};
+    return std::min(count, QUID_LIVE_RATE_FREE + std::max<int64_t>(0, now - oldest) / QUID_LIVE_RATE_SECONDS);
 }
 
 //! Quidcoin: the chain the user chose with the Switch button (switchchain); its branch skips the defences above.
@@ -3632,24 +3676,28 @@ CBlockIndex* Chainstate::FindMostWorkChain()
         if (fInvalidAncestor) continue;
 
         // Quidcoin chain-switch defences (node-local, not consensus). Once synced, a switch that undoes blocks
-        // must clear four hurdles, unless the user pressed "Switch" for exactly this chain (switchchain):
-        //  1. -maxreorgdepth: never undo more than 100 blocks;
+        // must clear four hurdles, unless the user pressed "Switch" for exactly this chain (switchchain). Only blocks
+        // that this node saw arrive live count (d = LiveDepth): without that, a new node that first met a cheap fake
+        // chain would be tied to it, because the same limits would protect the fake chain from the real one.
+        //  1. -maxreorgdepth: never undo more than 100 such blocks;
         //  2. reorg cost curve (like ETC's MESS): the other branch needs f(d) times our branch's work since the
-        //     fork, f(d) = 1 + 0.09 d + 0.001 d^2 (about 2x at 10 blocks deep, 8x at 50);
+        //     fork, f(d) = 1 + 0.09 d + 0.001 d^2 (about 2x at 10 blocks deep, 8x at 50); blocks of ours that did not
+        //     arrive live count once, without the extra;
         //  3. late-chain penalty, per lane: each of our blocks that the other branch arrived late for (more than
         //     LATE_BLOCK_GRACE_SECONDS after it) adds that block's own work on top. Also late: its block at the same
         //     height came more than LATE_BLOCK_LAG_SECONDS after ours;
         //  4. both lanes: from QUID_LANE_CHECK_DEPTH blocks on, at least half of our own work in each mining lane.
         const int64_t max_depth{g_max_reorg_depth.load()};
-        const int64_t depth{ReorgDepth(m_chain, pindexNew)};
+        const int64_t undo{ReorgDepth(m_chain, pindexNew)};
+        const int64_t depth{undo > 0 ? LiveDepth(m_chain, m_chain.FindFork(*pindexNew)) : 0};
         if (depth > 0 && !m_chainman.IsInitialBlockDownload() && !IsSwitchTarget(pindexNew)) {
             const CBlockIndex* fork{m_chain.FindFork(*pindexNew)};
             if (max_depth > 0 && depth > max_depth) {
                 LogWarning("Refusing to switch to chain %s (height %d): it would undo %d blocks, more than -maxreorgdepth=%d. "
                            "If it is the right chain, use the Switch button (or switchchain).",
-                           pindexNew->GetBlockHash().ToString(), pindexNew->nHeight, depth, max_depth);
+                           pindexNew->GetBlockHash().ToString(), pindexNew->nHeight, undo, max_depth);
                 m_chainman.GetNotifications().warningSet(kernel::Warning::DEEP_REORG_REFUSED,
-                    Untranslated(strprintf("Refused a chain switch that would undo %d blocks (limit %d). Possible attack or long network split; check your peers.", depth, max_depth)));
+                    Untranslated(strprintf("Refused a chain switch that would undo %d blocks (limit %d). Possible attack or long network split; check your peers.", undo, max_depth)));
                 ParkBranch(setBlockIndexCandidates, pindexNew, fork);
                 continue;
             }
@@ -3671,13 +3719,20 @@ CBlockIndex* Chainstate::FindMostWorkChain()
             }
             const arith_uint256 ours{m_chain.Tip()->nChainWork - fork->nChainWork};
             const arith_uint256 theirs{pindexNew->nChainWork - fork->nChainWork};
-            arith_uint256 required{ours * uint64_t(1000 + 90 * depth + depth * depth) / 1000};
+            // The extra work asked for is measured on our live blocks only; for the rest plain "most work" decides.
+            arith_uint256 ours_live;
+            int steps{0};
+            for (const CBlockIndex* p = m_chain.Tip(); p && p != fork && steps < QUID_LIVE_SLOTS; p = p->pprev, ++steps) {
+                if (LiveSince(p)) ours_live += p->nChainWork - p->pprev->nChainWork;
+            }
+            arith_uint256 required{ours + ours_live * uint64_t(90 * depth + depth * depth) / 1000};
             int64_t late{0};
             if (g_late_penalty.load()) {
                 const int64_t branch_seen{FirstSeen(pindexNew->GetAncestor(fork->nHeight + 1))};
                 if (branch_seen > 0) { // unknown (e.g. loaded from disk): no penalty
                     for (const CBlockIndex* p = m_chain.Tip(); p && p != fork; p = p->pprev) {
-                        const int64_t seen{FirstSeen(p)};
+                        const int64_t seen{LiveSince(p)};
+                        if (!seen) continue;
                         // The branch's block at the same height (its tip if it is shorter; 0 = unknown, no penalty).
                         const int64_t rival_seen{FirstSeen(pindexNew->GetAncestor(std::min(p->nHeight, pindexNew->nHeight)))};
                         if (seen + LATE_BLOCK_GRACE_SECONDS < branch_seen || seen + LATE_BLOCK_LAG_SECONDS < rival_seen) {
@@ -5583,6 +5638,7 @@ bool ChainstateManager::LoadBlockIndex()
     if (m_blockman.m_blockfiles_indexed) {
         bool ret{m_blockman.LoadBlockIndexDB(CurrentChainstate().m_from_snapshot_blockhash)};
         if (!ret) return false;
+        LoadLiveBlocks(m_blockman.m_block_tree_db.get());
 
         m_blockman.ScanAndUnlinkAlreadyPrunedFiles();
 

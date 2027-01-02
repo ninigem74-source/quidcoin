@@ -60,6 +60,7 @@ static constexpr uint8_t DB_BLOCK_INDEX{'b'};
 static constexpr uint8_t DB_FLAG{'F'};
 static constexpr uint8_t DB_REINDEX_FLAG{'R'};
 static constexpr uint8_t DB_LAST_BLOCK{'l'};
+static constexpr uint8_t DB_QUID_LIVE{'Q'};
 // Keys used in previous version that might still be found in the DB:
 // BlockTreeDB::DB_TXINDEX_BLOCK{'T'};
 // BlockTreeDB::DB_TXINDEX{'t'}
@@ -105,6 +106,16 @@ void BlockTreeDB::WriteBatchSync(const std::vector<std::pair<int, const CBlockFi
 void BlockTreeDB::WriteFlag(const std::string& name, bool fValue)
 {
     Write(std::make_pair(DB_FLAG, name), fValue ? uint8_t{'1'} : uint8_t{'0'});
+}
+
+void BlockTreeDB::WriteQuidLive(int slot, const std::pair<uint256, int64_t>& value)
+{
+    Write(std::make_pair(DB_QUID_LIVE, slot), value);
+}
+
+bool BlockTreeDB::ReadQuidLive(int slot, std::pair<uint256, int64_t>& value)
+{
+    return Read(std::make_pair(DB_QUID_LIVE, slot), value);
 }
 
 bool BlockTreeDB::ReadFlag(const std::string& name, bool& fValue)

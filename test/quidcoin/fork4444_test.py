@@ -295,11 +295,15 @@ try:
     for _ in range(60):
         if A.rpc("getconnectioncount") == 0 and B.rpc("getconnectioncount") == 0: break
         time.sleep(0.5)
-    A.rpc("generatetoaddress", 40, addr)
-    time.sleep(3)   # B's branch shows up later than A's blocks (+ LATE grace is 120 s, so mock it)
+    # A finds 40 blocks, one every 5 minutes: only blocks a node saw arrive live, at a normal pace, count for its limits
+    t0 = int(time.time())
+    for i in range(40):
+        A.rpc("setmocktime", t0 + 300 * (i + 1)); A.rpc("generatetoaddress", 1, addr)
+    t0 += 300 * 40
+    B.rpc("setmocktime", t0)   # B's branch shows up later than A's blocks
     addrB = B.rpc("pqgetnewkey")["address"]   # different payout, so B's blocks differ from A's
     B.rpc("generatetoaddress", 60, addrB)
-    A.rpc("setmocktime", int(time.time()) + 300)
+    A.rpc("setmocktime", t0 + 300)
     A.rpc("setnetworkactive", True); B.rpc("setnetworkactive", True)
     A.rpc("addnode", "127.0.0.1:28611", "onetry")
     time.sleep(8)
@@ -312,7 +316,7 @@ try:
     time.sleep(6)
     sp = A.rpc("getchainsplit")
     check("other chain at 4x work, but < 6 h: still no Switch", sp["work_ratio"] >= 4 and not sp["switch_offered"], sp.get("work_ratio"))
-    A.rpc("setmocktime", int(time.time()) + 6 * 3600 + 400)
+    A.rpc("setmocktime", t0 + 6 * 3600 + 400)
     sp = A.rpc("getchainsplit")
     check("after 6 hours at 4x: Switch offered with a short message", sp["switch_offered"], sp["message"][:90])
     check("A still on its own chain (never automatic)", A.rpc("getblockcount") == 90)

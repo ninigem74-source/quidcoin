@@ -98,6 +98,16 @@ inline constexpr int32_t MAX_PREVOUTFETCH_THREADS{16};
  *  Not a consensus rule: each node decides for itself, set with -maxreorgdepth. */
 static constexpr int64_t DEFAULT_MAX_REORG_DEPTH{100};
 extern std::atomic<int64_t> g_max_reorg_depth;
+/** Quidcoin: the chain-switch limits count only blocks this node itself saw arrive live, that is, joined to its chain
+ *  at most this long after the block's own time. Blocks it only downloaded later (first sync, after being offline)
+ *  say nothing about which chain came first, so they must not tie a node to the chain it happened to meet first. */
+static constexpr int64_t QUID_LIVE_BLOCK_SECONDS{30 * 60};
+/** Live blocks count at most this fast (one per so many seconds, after the first few), so that a chain made in a
+ *  hurry with recent block times does not count as one this node has followed. */
+static constexpr int64_t QUID_LIVE_RATE_SECONDS{150};
+static constexpr int64_t QUID_LIVE_RATE_FREE{6};
+/** How many recent live blocks are remembered (also across restarts). */
+static constexpr int QUID_LIVE_SLOTS{1024};
 
 /** Quidcoin late-block penalty (node-local policy, like Horizen's): a competing branch that this
  *  node first saw only after it already had blocks at those heights for more than

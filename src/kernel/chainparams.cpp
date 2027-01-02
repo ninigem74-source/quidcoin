@@ -153,7 +153,9 @@ public:
 
         ApplyDeploymentOptions(opts.dep_opts);
 
-        consensus.nMinimumChainWork = uint256{};
+        // Work of the chain up to block 7500. A new node does not treat a chain with less work as synced, so it
+        // cannot settle on a short, cheap one (the reorg limits only apply once synced). Raise with each release.
+        consensus.nMinimumChainWork = uint256{"0000000000000000000000000000000000000000000000000000c5c9da7ac45a"};
         consensus.defaultAssumeValid = uint256{};
 
         // Quidcoin network magic (differs from every Bitcoin network).

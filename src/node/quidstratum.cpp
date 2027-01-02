@@ -49,7 +49,11 @@ constexpr int MAX_CLIENTS{64};
 CThreadInterrupt g_interrupt;
 std::thread g_listen_thread;
 std::mutex g_threads_mutex;
-std::list<std::thread> g_client_threads;
+struct ClientThread {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+};
+std::list<ClientThread> g_client_threads;
 std::atomic<int> g_clients{0};
 std::atomic<uint32_t> g_extranonce_counter{1};
 
@@ -357,7 +361,16 @@ void ListenLoop(NodeContext& node, std::shared_ptr<Sock> listen, std::vector<CSc
         if (g_clients >= MAX_CLIENTS) continue; // closes it
         ++g_clients;
         std::lock_guard<std::mutex> lock(g_threads_mutex);
-        g_client_threads.emplace_back([&node, sock = std::move(s), payouts, diff]() mutable {
+        // Free the threads of miners that have disconnected.
+        std::erase_if(g_client_threads, [](ClientThread& c) {
+            if (!*c.done) return false;
+            c.thread.join();
+            return true;
+        });
+        auto done{std::make_shared<std::atomic<bool>>(false)};
+        std::thread client;
+        try {
+            client = std::thread([&node, done, sock = std::move(s), payouts, diff]() mutable {
             try {
                 Client c{node, std::move(sock), payouts, diff};
                 c.Run();
@@ -365,7 +378,14 @@ void ListenLoop(NodeContext& node, std::shared_ptr<Sock> listen, std::vector<CSc
                 LogInfo("Stratum: %s", e.what());
             }
             --g_clients;
-        });
+            *done = true;
+            });
+        } catch (const std::system_error& e) { // no thread to spare: turn this miner away, keep the node running
+            --g_clients;
+            LogWarning("Stratum: cannot serve another miner now (%s)", e.what());
+            continue;
+        }
+        g_client_threads.push_back({std::move(client), std::move(done)});
     }
 }
 } // namespace
@@ -396,7 +416,7 @@ void StopQuidStratum()
     g_interrupt();
     if (g_listen_thread.joinable()) g_listen_thread.join();
     std::lock_guard<std::mutex> lock(g_threads_mutex);
-    for (auto& t : g_client_threads) if (t.joinable()) t.join();
+    for (auto& c : g_client_threads) if (c.thread.joinable()) c.thread.join();
     g_client_threads.clear();
 }
 } // namespace node

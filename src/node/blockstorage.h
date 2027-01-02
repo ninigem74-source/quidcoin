@@ -107,6 +107,9 @@ public:
     void ReadReindexing(bool& fReindexing);
     void WriteFlag(const std::string& name, bool fValue);
     bool ReadFlag(const std::string& name, bool& fValue);
+    //! Quidcoin: one of the recent blocks this node saw arrive live (slot = height % number of slots): hash and time.
+    void WriteQuidLive(int slot, const std::pair<uint256, int64_t>& value);
+    bool ReadQuidLive(int slot, std::pair<uint256, int64_t>& value);
     bool LoadBlockIndexGuts(const Consensus::Params& consensusParams, std::function<CBlockIndex*(const uint256&)> insertBlockIndex, const util::SignalInterrupt& interrupt)
         EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
 };
